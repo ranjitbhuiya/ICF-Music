@@ -1,0 +1,6 @@
+{
+  "name": "ICF Music",
+  "description": "Premium 100% offline Android local music player powered by Media3 ExoPlayer and Room",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
