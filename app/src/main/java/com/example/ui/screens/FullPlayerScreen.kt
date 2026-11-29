@@ -161,7 +161,11 @@ fun FullPlayerScreen(
                         color = primaryColor
                     )
                     Text(
-                        text = playbackState.sourceLabel,
+                        text = if (playbackState.sourceLabel == "All Songs") {
+                            stringResource(R.string.tab_all_songs)
+                        } else {
+                            playbackState.sourceLabel
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

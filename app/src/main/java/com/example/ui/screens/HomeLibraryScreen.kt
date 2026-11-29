@@ -224,12 +224,13 @@ private fun LibraryRecentlyPlayedTabContent(
 ) {
     if (historyItems.isEmpty()) {
         EmptyLibraryState(
-            title = "No Recently Played Songs",
-            description = "Tracks you play in ICF Music will automatically appear here for quick replay."
+            title = stringResource(R.string.library_no_recent_title),
+            description = stringResource(R.string.library_no_recent_desc)
         )
         return
     }
     val songs = historyItems.map { it.song }
+    val recentSource = stringResource(R.string.tab_recently_played)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -241,7 +242,7 @@ private fun LibraryRecentlyPlayedTabContent(
                 song = item.song,
                 isActive = playbackState.currentSong?.id == item.song.id,
                 isPlaying = playbackState.isPlaying,
-                onClick = { onPlaySongs(songs, index, "Recently Played") },
+                onClick = { onPlaySongs(songs, index, recentSource) },
                 onLongClick = { onOpenSongOptions(item.song) },
                 onMoreClick = { onOpenSongOptions(item.song) }
             )
@@ -267,7 +268,7 @@ private fun HomeTopHeader(
             Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
-                    text = "Library",
+                    text = stringResource(R.string.nav_library),
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -356,7 +357,7 @@ private fun LibraryCategoryTabsRow(
                 modifier = Modifier.testTag("tab_${tab.name.lowercase()}"),
                 text = {
                     Text(
-                        text = tab.label,
+                        text = stringResource(tab.labelRes),
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         ),
@@ -390,6 +391,8 @@ private fun SongsTabContent(
         return
     }
 
+    val allSongsSource = stringResource(R.string.tab_all_songs)
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -400,8 +403,8 @@ private fun SongsTabContent(
             ShuffleAndRescanBar(
                 songCount = songs.size,
                 isScanning = isScanning,
-                onShuffleAll = { onShuffleSongs(songs, "All Songs") },
-                onPlayAll = { onPlaySongs(songs, 0, "All Songs") },
+                onShuffleAll = { onShuffleSongs(songs, allSongsSource) },
+                onPlayAll = { onPlaySongs(songs, 0, allSongsSource) },
                 onRescan = onRescan
             )
         }
@@ -411,7 +414,7 @@ private fun SongsTabContent(
                 song = song,
                 isActive = isActive,
                 isPlaying = playbackState.isPlaying,
-                onClick = { onPlaySongs(songs, index, "All Songs") },
+                onClick = { onPlaySongs(songs, index, allSongsSource) },
                 onLongClick = { onOpenSongOptions(song) },
                 onMoreClick = { onOpenSongOptions(song) },
                 modifier = Modifier.testTag("song_row_${song.id}")
@@ -430,11 +433,13 @@ private fun FavoritesTabContent(
 ) {
     if (favoriteSongs.isEmpty()) {
         EmptyLibraryState(
-            title = "No Favorites Yet",
-            description = "Tap the heart icon in the player or long-press any song to save your favorite offline tracks here."
+            title = stringResource(R.string.library_no_favorites_title),
+            description = stringResource(R.string.library_no_favorites_desc)
         )
         return
     }
+
+    val favoritesSource = stringResource(R.string.tab_favorites)
 
     LazyColumn(
         modifier = Modifier
@@ -451,7 +456,7 @@ private fun FavoritesTabContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    onClick = { onPlaySongs(favoriteSongs, 0, "Favorites") },
+                    onClick = { onPlaySongs(favoriteSongs, 0, favoritesSource) },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("play_all_favorites_button")
@@ -468,19 +473,19 @@ private fun FavoritesTabContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Play Favorites (${favoriteSongs.size})",
+                            text = stringResource(R.string.library_play_favorites_count, favoriteSongs.size),
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White
                         )
                     }
                 }
                 Surface(
-                    onClick = { onShuffleSongs(favoriteSongs, "Favorites") },
+                    onClick = { onShuffleSongs(favoriteSongs, favoritesSource) },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Text(
-                        text = "Shuffle",
+                        text = stringResource(R.string.action_shuffle),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -493,7 +498,7 @@ private fun FavoritesTabContent(
                 song = song,
                 isActive = playbackState.currentSong?.id == song.id,
                 isPlaying = playbackState.isPlaying,
-                onClick = { onPlaySongs(favoriteSongs, index, "Favorites") },
+                onClick = { onPlaySongs(favoriteSongs, index, favoritesSource) },
                 onLongClick = { onOpenSongOptions(song) },
                 onMoreClick = { onOpenSongOptions(song) }
             )
@@ -559,7 +564,7 @@ private fun PlaylistsTabContent(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "Organize your offline collection into custom mixes",
+                            text = stringResource(R.string.library_create_playlist_sub),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -600,12 +605,12 @@ private fun PlaylistsTabContent(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Favorite Songs",
+                            text = stringResource(R.string.home_favorite_songs),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${favoriteSongs.size} saved tracks",
+                            text = stringResource(R.string.library_saved_tracks_count, favoriteSongs.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -623,7 +628,7 @@ private fun PlaylistsTabContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No custom playlists yet. Tap New Playlist above to create one.",
+                        text = stringResource(R.string.library_no_playlists_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -682,7 +687,11 @@ private fun PlaylistRowCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${playlist.songCount} tracks • ${formatDuration(playlist.totalDurationMs)}",
+                    text = stringResource(
+                        R.string.count_tracks_duration,
+                        playlist.songCount,
+                        formatDuration(playlist.totalDurationMs)
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -718,7 +727,7 @@ private fun PlaylistRowCard(
                 ) {
                     if (playlist.songCount > 0) {
                         DropdownMenuItem(
-                            text = { Text("Play Playlist") },
+                            text = { Text(stringResource(R.string.action_play_playlist)) },
                             onClick = {
                                 menuExpanded = false
                                 onPlay()
@@ -755,8 +764,8 @@ private fun FoldersTabContent(
 ) {
     if (folders.isEmpty()) {
         EmptyLibraryState(
-            title = "No Audio Folders Found",
-            description = "Folders containing MP3, FLAC, WAV, M4A, AAC, OGG, or OPUS files will appear here automatically.",
+            title = stringResource(R.string.library_no_folders_title),
+            description = stringResource(R.string.library_no_folders_desc),
             actionLabel = stringResource(R.string.action_rescan_music),
             isScanning = isScanning,
             onAction = onRescan
@@ -807,7 +816,7 @@ private fun FoldersTabContent(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${folder.songCount} tracks • ${folder.folderPath}",
+                            text = stringResource(R.string.count_tracks_path, folder.songCount, folder.folderPath),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -839,8 +848,8 @@ private fun ArtistsTabContent(
 ) {
     if (artists.isEmpty()) {
         EmptyLibraryState(
-            title = "No Artists Found",
-            description = "Scan your device storage to browse your offline music organized by artist.",
+            title = stringResource(R.string.library_no_artists_title),
+            description = stringResource(R.string.library_no_artists_desc),
             actionLabel = stringResource(R.string.action_rescan_music),
             isScanning = isScanning,
             onAction = onRescan
@@ -883,7 +892,7 @@ private fun ArtistsTabContent(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${artist.songCount} songs • ${artist.albumCount} album(s)",
+                            text = stringResource(R.string.count_songs_albums, artist.songCount, artist.albumCount),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -904,8 +913,8 @@ private fun AlbumsTabContent(
 ) {
     if (albums.isEmpty()) {
         EmptyLibraryState(
-            title = "No Albums Found",
-            description = "Albums from your local audio library will appear here with cover artwork.",
+            title = stringResource(R.string.library_no_albums_title),
+            description = stringResource(R.string.library_no_albums_desc),
             actionLabel = stringResource(R.string.action_rescan_music),
             isScanning = isScanning,
             onAction = onRescan
@@ -974,7 +983,7 @@ private fun AlbumsTabContent(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${album.artist} • ${album.songCount} tracks",
+                            text = stringResource(R.string.count_artist_tracks, album.artist, album.songCount),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

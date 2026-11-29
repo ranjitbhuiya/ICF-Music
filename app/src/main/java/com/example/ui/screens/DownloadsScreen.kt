@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
@@ -72,11 +74,20 @@ fun DownloadsScreen(
     onPlaySongs: (List<Song>, Int, String) -> Unit,
     onShuffleSongs: (List<Song>, String) -> Unit,
     onOpenSongOptions: (Song) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
+
     val activeSongs = if (showDownloadsFolderOnly) downloadedSongs else allSongs
     val activeFolders = if (showDownloadsFolderOnly) downloadedFolders else allFolders
-    val sourceLabel = if (showDownloadsFolderOnly) "Downloads" else "All Offline Files"
+    val sourceLabel = if (showDownloadsFolderOnly) {
+        stringResource(R.string.nav_downloads)
+    } else {
+        stringResource(R.string.downloads_all_offline_source)
+    }
 
     Column(
         modifier = modifier
@@ -89,18 +100,30 @@ fun DownloadsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
+                .padding(start = if (onBack != null) 6.dp else 16.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Downloads",
+                    text = stringResource(R.string.nav_downloads),
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Local audio files saved on your phone • Auto-refreshed",
+                    text = stringResource(R.string.downloads_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -163,7 +186,7 @@ fun DownloadsScreen(
             FilterChip(
                 selected = showDownloadsFolderOnly,
                 onClick = { onToggleScope(true) },
-                label = { Text("Downloads (${downloadedSongs.size})") },
+                label = { Text(stringResource(R.string.downloads_chip_downloads, downloadedSongs.size)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.DownloadDone,
@@ -176,7 +199,7 @@ fun DownloadsScreen(
             FilterChip(
                 selected = !showDownloadsFolderOnly,
                 onClick = { onToggleScope(false) },
-                label = { Text("All Offline (${allSongs.size})") },
+                label = { Text(stringResource(R.string.downloads_chip_all, allSongs.size)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Folder,
@@ -191,16 +214,16 @@ fun DownloadsScreen(
         if (activeSongs.isEmpty()) {
             if (showDownloadsFolderOnly && allSongs.isNotEmpty()) {
                 EmptyLibraryState(
-                    title = "No Audio in Download Folders",
-                    description = "We found ${allSongs.size} offline songs in other folders on your device. Switch to All Offline Files to play them here.",
-                    actionLabel = "Show All Offline Files",
+                    title = stringResource(R.string.downloads_empty_folder_title),
+                    description = stringResource(R.string.downloads_empty_folder_desc, allSongs.size),
+                    actionLabel = stringResource(R.string.downloads_show_all_offline),
                     onAction = { onToggleScope(false) },
                     modifier = Modifier.weight(1f)
                 )
             } else {
                 EmptyLibraryState(
-                    title = "No Downloaded Audio Found",
-                    description = "Save MP3, M4A, AAC, WAV, FLAC, OGG, or OPUS audio files to your phone's Download or Music folder and tap Refresh.",
+                    title = stringResource(R.string.downloads_empty_title),
+                    description = stringResource(R.string.downloads_empty_desc),
                     actionLabel = stringResource(R.string.action_rescan_music),
                     isScanning = isScanning,
                     onAction = onRescan,
@@ -241,7 +264,7 @@ fun DownloadsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Play All (${activeSongs.size})",
+                                text = stringResource(R.string.downloads_play_all_count, activeSongs.size),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White
                             )
@@ -264,7 +287,7 @@ fun DownloadsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Shuffle",
+                                text = stringResource(R.string.action_shuffle),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -277,7 +300,11 @@ fun DownloadsScreen(
             if (activeFolders.isNotEmpty()) {
                 item(key = "downloads_folders_strip") {
                     HomeSectionHeader(
-                        title = if (showDownloadsFolderOnly) "Downloaded Folders" else "Device Audio Folders"
+                        title = if (showDownloadsFolderOnly) {
+                            stringResource(R.string.downloads_folders_title)
+                        } else {
+                            stringResource(R.string.downloads_device_folders_title)
+                        }
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -318,7 +345,7 @@ fun DownloadsScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${folder.songCount} track(s)",
+                                            text = stringResource(R.string.count_tracks_paren, folder.songCount),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -333,7 +360,11 @@ fun DownloadsScreen(
 
             item(key = "downloads_tracks_header") {
                 HomeSectionHeader(
-                    title = if (showDownloadsFolderOnly) "Downloaded Songs" else "Offline Audio Files"
+                    title = if (showDownloadsFolderOnly) {
+                        stringResource(R.string.downloads_songs_title)
+                    } else {
+                        stringResource(R.string.downloads_offline_files_title)
+                    }
                 )
             }
 

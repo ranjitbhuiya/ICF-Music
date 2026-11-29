@@ -1,0 +1,40 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Deny everything by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isVerifiedOwner() {
+      return request.auth != null
+        && request.auth.token.email == 'care.ranjitbhuiya@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    // Owner-only media uploads for ICF Music Play (thumbnails, posters, videos)
+    match /play_media/{contentId}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if isVerifiedOwner()
+        && contentId.matches('^[a-zA-Z0-9_-]{1,128}$')
+        && fileName.matches('^[a-zA-Z0-9._-]{1,128}$')
+        && (
+          (request.resource.contentType.matches('image/.*') && request.resource.size <= 10 * 1024 * 1024) ||
+          (request.resource.contentType.matches('video/.*') && request.resource.size <= 250 * 1024 * 1024)
+        );
+      allow delete: if isVerifiedOwner();
+    }
+
+    // Per-user cloud profile avatars (strictly scoped to authenticated user's own UID)
+    match /user_avatars/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+        && request.auth.uid == userId
+        && fileName.matches('^[a-zA-Z0-9._-]{1,128}$')
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size <= 5 * 1024 * 1024;
+      allow delete: if request.auth != null && (request.auth.uid == userId || isVerifiedOwner());
+    }
+  }
+}

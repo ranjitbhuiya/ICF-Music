@@ -100,32 +100,32 @@ data class RecentHistoryItem(
     val playCount: Int
 )
 
-enum class BottomNavTab(val label: String) {
-    HOME("Home"),
-    EXPLORE("Explore"),
-    LIBRARY("Library"),
-    DOWNLOADS("Downloads"),
-    PROFILE("Profile")
+enum class BottomNavTab(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    HOME("Home", com.example.R.string.nav_home),
+    EXPLORE("Explore", com.example.R.string.nav_explore),
+    LIBRARY("Library", com.example.R.string.nav_library),
+    PLAY("Play", com.example.R.string.nav_play),
+    PROFILE("Profile", com.example.R.string.nav_profile)
 }
 
-enum class LibraryCategoryTab(val label: String) {
-    SONGS("All Songs"),
-    PLAYLISTS("Playlists"),
-    FAVORITES("Favorites"),
-    ALBUMS("Albums"),
-    ARTISTS("Artists"),
-    FOLDERS("Folders"),
-    RECENTLY_PLAYED("Recently Played")
+enum class LibraryCategoryTab(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    SONGS("All Songs", com.example.R.string.tab_all_songs),
+    PLAYLISTS("Playlists", com.example.R.string.tab_playlists),
+    FAVORITES("Favorites", com.example.R.string.tab_favorites),
+    ALBUMS("Albums", com.example.R.string.tab_albums),
+    ARTISTS("Artists", com.example.R.string.tab_artists),
+    FOLDERS("Folders", com.example.R.string.tab_folders),
+    RECENTLY_PLAYED("Recently Played", com.example.R.string.tab_recently_played)
 }
 
-enum class SortOption(val label: String) {
-    TITLE_ASC("A to Z"),
-    TITLE_DESC("Z to A"),
-    RECENTLY_ADDED("Recently Added"),
-    RECENTLY_PLAYED("Recently Played"),
-    DURATION_DESC("Duration"),
-    ARTIST_ASC("Artist"),
-    ALBUM_ASC("Album");
+enum class SortOption(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    TITLE_ASC("A to Z", com.example.R.string.sort_title_asc),
+    TITLE_DESC("Z to A", com.example.R.string.sort_title_desc),
+    RECENTLY_ADDED("Recently Added", com.example.R.string.sort_recently_added),
+    RECENTLY_PLAYED("Recently Played", com.example.R.string.sort_recently_played),
+    DURATION_DESC("Duration", com.example.R.string.sort_duration),
+    ARTIST_ASC("Artist", com.example.R.string.sort_artist),
+    ALBUM_ASC("Album", com.example.R.string.sort_album);
 
     companion object {
         fun fromName(name: String?): SortOption =
@@ -133,10 +133,10 @@ enum class SortOption(val label: String) {
     }
 }
 
-enum class RepeatMode(val label: String) {
-    OFF("Repeat Off"),
-    ALL("Repeat All"),
-    ONE("Repeat One");
+enum class RepeatMode(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    OFF("Repeat Off", com.example.R.string.repeat_off),
+    ALL("Repeat All", com.example.R.string.repeat_all),
+    ONE("Repeat One", com.example.R.string.repeat_one);
 
     fun next(): RepeatMode = when (this) {
         OFF -> ALL
@@ -150,11 +150,36 @@ enum class RepeatMode(val label: String) {
     }
 }
 
-enum class AppThemeMode(val label: String, val subtitle: String) {
-    OBSIDIAN_BLACK("Obsidian Dark", "Pure black OLED dark purple UI"),
-    MIDNIGHT_SLATE("Midnight Slate", "Deep midnight navy dark UI"),
-    CRISP_LIGHT("Crisp Light", "Clean bright daytime surface"),
-    SYSTEM("Follow System", "Match Android system appearance");
+enum class AppThemeMode(
+    val label: String,
+    val subtitle: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+    @androidx.annotation.StringRes val subtitleRes: Int
+) {
+    OBSIDIAN_BLACK(
+        "Obsidian Dark",
+        "Pure black OLED dark purple UI",
+        com.example.R.string.theme_obsidian_label,
+        com.example.R.string.theme_obsidian_sub
+    ),
+    MIDNIGHT_SLATE(
+        "Midnight Slate",
+        "Deep midnight navy dark UI",
+        com.example.R.string.theme_midnight_label,
+        com.example.R.string.theme_midnight_sub
+    ),
+    CRISP_LIGHT(
+        "Crisp Light",
+        "Clean bright daytime surface",
+        com.example.R.string.theme_light_label,
+        com.example.R.string.theme_light_sub
+    ),
+    SYSTEM(
+        "Follow System",
+        "Match Android system appearance",
+        com.example.R.string.theme_system_label,
+        com.example.R.string.theme_system_sub
+    );
 
     val isDarkPreference: Boolean
         get() = this == OBSIDIAN_BLACK || this == MIDNIGHT_SLATE
@@ -165,11 +190,11 @@ enum class AppThemeMode(val label: String, val subtitle: String) {
     }
 }
 
-enum class AccentPreset(val label: String) {
-    ROYAL_PURPLE("Royal Purple"),
-    ELECTRIC_BLUE("Electric Blue"),
-    CYAN_PULSE("Cyan Pulse"),
-    EMERALD_WAVE("Emerald Wave");
+enum class AccentPreset(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    ROYAL_PURPLE("Royal Purple", com.example.R.string.accent_royal_purple),
+    ELECTRIC_BLUE("Electric Blue", com.example.R.string.accent_electric_blue),
+    CYAN_PULSE("Cyan Pulse", com.example.R.string.accent_cyan_pulse),
+    EMERALD_WAVE("Emerald Wave", com.example.R.string.accent_emerald_wave);
 
     companion object {
         fun fromName(name: String?): AccentPreset =
@@ -196,7 +221,10 @@ data class AppPreferences(
     val accentPreset: AccentPreset = AccentPreset.ROYAL_PURPLE,
     val defaultSort: SortOption = SortOption.TITLE_ASC,
     val listenerName: String = "ICF Listener",
+    val profilePhotoPath: String? = null,
+    val appLanguageTag: String = "",
     val autoScanOnLaunch: Boolean = true,
+    val pushNotificationsEnabled: Boolean = true,
     val lastPlayedSongId: Long = -1L,
     val lastPositionMs: Long = 0L,
     val shuffleEnabled: Boolean = false,

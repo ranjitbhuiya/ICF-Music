@@ -45,3 +45,18 @@ data class PlayHistoryEntity(
     val playedAt: Long = System.currentTimeMillis(),
     val playCount: Int = 1
 )
+
+@Entity(tableName = "transfer_history")
+data class TransferHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val direction: String, // "SENT" or "RECEIVED"
+    val peerDeviceName: String,
+    val fileName: String,
+    val category: String, // QuickShareFileCategory.name
+    val mimeType: String,
+    val sizeBytes: Long,
+    val savedUri: String? = null,
+    val relativePath: String? = null,
+    val status: String, // "COMPLETED", "CANCELLED", "FAILED", "SKIPPED"
+    val timestampMs: Long = System.currentTimeMillis()
+)

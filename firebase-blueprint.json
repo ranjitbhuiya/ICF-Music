@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized App Owner / Admin account allowed to publish notifications and Play content.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["owner"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Owner-controlled push notification and in-app announcement broadcast to ICF Music users.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": [
+            "NEW_APP_UPDATE",
+            "NEW_FEATURES",
+            "BUG_FIXES",
+            "IMPORTANT_ANNOUNCEMENT",
+            "MAINTENANCE_ALERT",
+            "DEVELOPER_NEWS"
+          ]
+        },
+        "imageUrl": { "type": "string" },
+        "releaseVersion": { "type": "string" },
+        "updateInfo": { "type": "string" },
+        "updateUrl": { "type": "string" },
+        "targetTopic": { "type": "string", "enum": ["icf_music_all_users"] },
+        "deliveryStatus": { "type": "string", "enum": ["QUEUED", "SENT", "SCHEDULED", "FAILED"] },
+        "published": { "type": "boolean" },
+        "authorUid": { "type": "string" },
+        "authorEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "scheduledAtMs": { "type": "integer" },
+        "deliveredCount": { "type": "integer" },
+        "failedTokenCount": { "type": "integer" }
+      },
+      "required": [
+        "title", "message", "category", "imageUrl", "releaseVersion",
+        "updateInfo", "updateUrl", "targetTopic", "deliveryStatus",
+        "published", "authorUid", "authorEmail", "createdAt", "updatedAt",
+        "scheduledAtMs", "deliveredCount", "failedTokenCount"
+      ]
+    },
+    "DeviceToken": {
+      "title": "DeviceToken",
+      "description": "Per-device FCM registration token scoped under a signed-in user.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "platform": { "type": "string", "enum": ["android"] },
+        "subscribedTopic": { "type": "string" },
+        "notificationsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "token", "userId", "deviceId", "appVersion", "platform",
+        "subscribedTopic", "notificationsEnabled", "updatedAt"
+      ]
+    },
+    "PlayContent": {
+      "title": "PlayContent",
+      "description": "Owner-controlled global video or post published to the ICF Music Play section.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Video or post title (1-180 chars)" },
+        "description": { "type": "string", "description": "Detailed description or post body (0-4000 chars)" },
+        "contentType": {
+          "type": "string",
+          "enum": [
+            "VIDEO",
+            "MUSIC_VIDEO",
+            "SHORT_VIDEO",
+            "MOVIE_TRAILER",
+            "ENTERTAINMENT_VIDEO",
+            "DEVOTIONAL_VIDEO",
+            "PROMOTIONAL_POSTER",
+            "IMAGE_POST",
+            "ANNOUNCEMENT_POST",
+            "FEATURED_POST"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "ENTERTAINMENT",
+            "MUSIC_VIDEOS",
+            "DEVOTIONAL_VIDEOS",
+            "SHORT_VIDEOS",
+            "MOVIE_TRAILERS",
+            "ANNOUNCEMENTS"
+          ]
+        },
+        "streamUrl": { "type": "string", "description": "Authorized HTTPS video streaming URL or Firebase Storage media URL" },
+        "thumbnailUrl": { "type": "string", "description": "HTTPS thumbnail or promotional poster image URL" },
+        "durationSec": { "type": "integer", "description": "Optional duration in seconds" },
+        "featured": { "type": "boolean", "description": "Highlighted in Featured Videos carousel" },
+        "trending": { "type": "boolean", "description": "Highlighted in Trending Videos shelf" },
+        "likesEnabled": { "type": "boolean", "description": "Whether normal users can like this content" },
+        "likeCount": { "type": "integer", "description": "Aggregate user like count" },
+        "viewCount": { "type": "integer", "description": "Aggregate view count" },
+        "published": { "type": "boolean", "description": "True when globally visible in Play; false while private Draft" },
+        "authorUid": { "type": "string", "description": "Verified App Owner Firebase Auth UID" },
+        "authorEmail": { "type": "string", "description": "Verified App Owner email" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "publishedAtMs": { "type": "integer", "description": "Epoch milliseconds of latest publish for newest-first sorting" }
+      },
+      "required": [
+        "title", "description", "contentType", "category", "streamUrl",
+        "thumbnailUrl", "durationSec", "featured", "trending", "likesEnabled",
+        "likeCount", "viewCount", "published", "authorUid", "authorEmail",
+        "createdAt", "updatedAt", "publishedAtMs"
+      ]
+    },
+    "PlayContentLike": {
+      "title": "PlayContentLike",
+      "description": "Per-user like receipt scoped to the liking user UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private Google-authenticated user profile and server-enforced role record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID" },
+        "fullName": { "type": "string", "description": "User display / full name (1-80 chars)" },
+        "username": { "type": "string", "description": "Optional handle (0-24 chars)" },
+        "email": { "type": "string", "format": "email", "description": "Authenticated Google email" },
+        "googleAccountId": { "type": "string", "description": "Google account identifier" },
+        "photoUrl": { "type": "string", "description": "Synced Google profile picture HTTPS URL" },
+        "customPhotoUrl": { "type": "string", "description": "Optional custom uploaded avatar HTTPS URL" },
+        "city": { "type": "string", "description": "Optional private city (0-80 chars)" },
+        "dobEpochMs": { "type": "integer", "description": "Optional private date of birth epoch ms (0 when unset)" },
+        "accountType": { "type": "string", "enum": ["GOOGLE"] },
+        "role": { "type": "string", "enum": ["NORMAL_USER", "OWNER"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "fullName", "username", "email", "googleAccountId",
+        "photoUrl", "customPhotoUrl", "city", "dobEpochMs",
+        "accountType", "role", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Registry of authorized app owner/admin UIDs."
+    },
+    "/announcements/{notificationId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Owner-controlled broadcast notifications."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user Google profile and role document (never publicly readable or listable)."
+    },
+    "/users/{userId}/fcmTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/DeviceToken" },
+      "description": "Per-user FCM device tokens."
+    },
+    "/playContent/{contentId}": {
+      "schema": { "$ref": "#/entities/PlayContent" },
+      "description": "Owner-only uploaded videos and posts published globally to ICF Music Play; drafts remain strictly private to verified admins."
+    },
+    "/playContent/{contentId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/PlayContentLike" },
+      "description": "Per-user like receipts on published Play content when likesEnabled is true."
+    }
+  }
+}

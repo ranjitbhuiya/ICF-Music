@@ -274,7 +274,7 @@ fun SortOptionsBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = option.label,
+                        text = stringResource(option.labelRes),
                         style = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                         ),
@@ -315,7 +315,7 @@ fun AddToPlaylistBottomSheet(
                 .padding(bottom = 20.dp)
         ) {
             Text(
-                text = "Add \"${song.title}\" to Playlist",
+                text = stringResource(R.string.sheet_add_to_playlist_title, song.title),
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -353,7 +353,7 @@ fun AddToPlaylistBottomSheet(
 
             if (playlists.isEmpty()) {
                 Text(
-                    text = "No custom playlists yet. Create one above to organize your tracks.",
+                    text = stringResource(R.string.sheet_no_playlists_yet),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
@@ -386,7 +386,7 @@ fun AddToPlaylistBottomSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${playlist.songCount} tracks",
+                                    text = stringResource(R.string.count_tracks, playlist.songCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -430,11 +430,11 @@ fun QueueBottomSheet(
             ) {
                 Column {
                     Text(
-                        text = "Playing Queue",
+                        text = stringResource(R.string.queue_title),
                         style = MaterialTheme.typography.titleLarge
                     )
                     Text(
-                        text = "${queue.size} tracks in queue",
+                        text = stringResource(R.string.queue_count, queue.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -460,7 +460,7 @@ fun QueueBottomSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Your playback queue is empty.",
+                        text = stringResource(R.string.queue_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -574,8 +574,8 @@ fun PlaylistNameDialog(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text("Playlist name") },
-                placeholder = { Text("e.g., Late Night Drive") },
+                label = { Text(stringResource(R.string.dialog_playlist_name_label)) },
+                placeholder = { Text(stringResource(R.string.dialog_playlist_name_placeholder)) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("playlist_name_input")
@@ -620,14 +620,14 @@ fun TrackDetailsDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DetailSpecRow("Title", song.title)
-                DetailSpecRow("Artist", song.artist)
-                DetailSpecRow("Album", song.album)
-                DetailSpecRow("Format", formatAudioExtension(song))
-                DetailSpecRow("Duration", formatDuration(song.durationMs))
-                DetailSpecRow("File Size", formatFileSize(song.fileSizeBytes))
-                DetailSpecRow("Folder", song.folderName)
-                DetailSpecRow("Location", song.filePath.ifBlank { song.displayName })
+                DetailSpecRow(stringResource(R.string.track_detail_title), song.title)
+                DetailSpecRow(stringResource(R.string.track_detail_artist), song.artist)
+                DetailSpecRow(stringResource(R.string.track_detail_album), song.album)
+                DetailSpecRow(stringResource(R.string.track_detail_format), formatAudioExtension(song))
+                DetailSpecRow(stringResource(R.string.track_detail_duration), formatDuration(song.durationMs))
+                DetailSpecRow(stringResource(R.string.track_detail_file_size), formatFileSize(song.fileSizeBytes))
+                DetailSpecRow(stringResource(R.string.track_detail_folder), song.folderName)
+                DetailSpecRow(stringResource(R.string.track_detail_location), song.filePath.ifBlank { song.displayName })
             }
         },
         confirmButton = {
@@ -679,7 +679,7 @@ fun AddSongsPickerDialog(
         text = {
             if (availableSongs.isEmpty()) {
                 Text(
-                    text = "All local songs are already in this playlist.",
+                    text = stringResource(R.string.dialog_all_songs_in_playlist),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -737,7 +737,7 @@ fun AddSongsPickerDialog(
                 },
                 enabled = selectedIds.isNotEmpty()
             ) {
-                Text("Add (${selectedIds.size})")
+                Text(stringResource(R.string.dialog_add_count, selectedIds.size))
             }
         },
         dismissButton = {

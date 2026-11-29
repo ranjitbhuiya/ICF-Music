@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 24 Indian Languages -->
+    <locale android:name="en" />
+    <locale android:name="hi" />
+    <locale android:name="bn" />
+    <locale android:name="bho" />
+    <locale android:name="pa" />
+    <locale android:name="gu" />
+    <locale android:name="mr" />
+    <locale android:name="ta" />
+    <locale android:name="te" />
+    <locale android:name="kn" />
+    <locale android:name="ml" />
+    <locale android:name="or" />
+    <locale android:name="as" />
+    <locale android:name="ur" />
+    <locale android:name="sa" />
+    <locale android:name="ne" />
+    <locale android:name="kok" />
+    <locale android:name="ks" />
+    <locale android:name="sd" />
+    <locale android:name="mni" />
+    <locale android:name="brx" />
+    <locale android:name="doi" />
+    <locale android:name="sat" />
+    <locale android:name="mai" />
+
+    <!-- 26 International Languages -->
+    <locale android:name="es" />
+    <locale android:name="fr" />
+    <locale android:name="de" />
+    <locale android:name="pt" />
+    <locale android:name="it" />
+    <locale android:name="ru" />
+    <locale android:name="ar" />
+    <locale android:name="zh-CN" />
+    <locale android:name="zh-TW" />
+    <locale android:name="ja" />
+    <locale android:name="ko" />
+    <locale android:name="id" />
+    <locale android:name="ms" />
+    <locale android:name="th" />
+    <locale android:name="vi" />
+    <locale android:name="tr" />
+    <locale android:name="fa" />
+    <locale android:name="nl" />
+    <locale android:name="pl" />
+    <locale android:name="uk" />
+    <locale android:name="el" />
+    <locale android:name="he" />
+    <locale android:name="sw" />
+    <locale android:name="fil" />
+    <locale android:name="my" />
+    <locale android:name="si" />
+</locale-config>

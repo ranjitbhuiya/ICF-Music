@@ -1,0 +1,376 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global deny-all default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwnerEmail() {
+      return isSignedIn()
+        && request.auth.token.email == 'care.ranjitbhuiya@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isVerifiedOwnerEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidOptionalHttpsUrl(url, maxLen) {
+      return url is string && (
+        url.size() == 0 ||
+        (url.size() <= maxLen && url.matches('^https://[^\\s]+$'))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Announcements Validation
+    // -------------------------------------------------------------------------
+    function isValidCategory(cat) {
+      return cat in [
+        'NEW_APP_UPDATE',
+        'NEW_FEATURES',
+        'BUG_FIXES',
+        'IMPORTANT_ANNOUNCEMENT',
+        'MAINTENANCE_ALERT',
+        'DEVELOPER_NEWS'
+      ];
+    }
+
+    function isValidDeliveryStatus(status) {
+      return status in ['QUEUED', 'SENT', 'SCHEDULED', 'FAILED'];
+    }
+
+    function hasValidAnnouncementFields(data) {
+      return data.keys().hasAll([
+          'title', 'message', 'category', 'imageUrl', 'releaseVersion',
+          'updateInfo', 'updateUrl', 'targetTopic', 'deliveryStatus',
+          'published', 'authorUid', 'authorEmail', 'createdAt', 'updatedAt',
+          'scheduledAtMs', 'deliveredCount', 'failedTokenCount'
+        ])
+        && data.keys().hasOnly([
+          'title', 'message', 'category', 'imageUrl', 'releaseVersion',
+          'updateInfo', 'updateUrl', 'targetTopic', 'deliveryStatus',
+          'published', 'authorUid', 'authorEmail', 'createdAt', 'updatedAt',
+          'scheduledAtMs', 'deliveredCount', 'failedTokenCount'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 4000
+        && isValidCategory(data.category)
+        && isValidOptionalHttpsUrl(data.imageUrl, 512)
+        && data.releaseVersion is string && data.releaseVersion.size() <= 40
+        && data.updateInfo is string && data.updateInfo.size() <= 1000
+        && isValidOptionalHttpsUrl(data.updateUrl, 512)
+        && data.targetTopic is string && data.targetTopic == 'icf_music_all_users'
+        && isValidDeliveryStatus(data.deliveryStatus)
+        && data.published is bool
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 200
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time
+        && data.scheduledAtMs is int && data.scheduledAtMs >= 0
+        && data.deliveredCount is int && data.deliveredCount >= 0
+        && data.failedTokenCount is int && data.failedTokenCount >= 0;
+    }
+
+    function isValidAnnouncementCreate(data) {
+      return hasValidAnnouncementFields(data)
+        && data.authorUid == request.auth.uid
+        && data.deliveredCount == 0
+        && data.failedTokenCount == 0;
+    }
+
+    function isValidAnnouncementUpdate(data, prev) {
+      return hasValidAnnouncementFields(data)
+        && data.authorUid == prev.authorUid
+        && data.authorEmail == prev.authorEmail
+        && data.createdAt == prev.createdAt
+        && data.diff(prev).affectedKeys().hasOnly([
+          'title', 'message', 'category', 'imageUrl', 'releaseVersion',
+          'updateInfo', 'updateUrl', 'deliveryStatus', 'published',
+          'scheduledAtMs', 'deliveredCount', 'failedTokenCount', 'updatedAt'
+        ]);
+    }
+
+    function isValidDeviceToken(data, userId) {
+      return data.keys().hasAll([
+          'token', 'userId', 'deviceId', 'appVersion', 'platform',
+          'subscribedTopic', 'notificationsEnabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'token', 'userId', 'deviceId', 'appVersion', 'platform',
+          'subscribedTopic', 'notificationsEnabled', 'updatedAt'
+        ])
+        && data.token is string && data.token.size() >= 16 && data.token.size() <= 512
+        && data.userId is string && data.userId == userId
+        && data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 128
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && data.platform is string && data.platform == 'android'
+        && data.subscribedTopic is string && (data.subscribedTopic == 'icf_music_all_users' || data.subscribedTopic == '')
+        && data.notificationsEnabled is bool
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Play Content CMS Validation (Owner-Only Upload & Global Publishing)
+    // -------------------------------------------------------------------------
+    function isValidPlayContentType(t) {
+      return t in [
+        'VIDEO',
+        'MUSIC_VIDEO',
+        'SHORT_VIDEO',
+        'MOVIE_TRAILER',
+        'ENTERTAINMENT_VIDEO',
+        'DEVOTIONAL_VIDEO',
+        'PROMOTIONAL_POSTER',
+        'IMAGE_POST',
+        'ANNOUNCEMENT_POST',
+        'FEATURED_POST'
+      ];
+    }
+
+    function isValidPlayCategory(cat) {
+      return cat in [
+        'ENTERTAINMENT',
+        'MUSIC_VIDEOS',
+        'DEVOTIONAL_VIDEOS',
+        'SHORT_VIDEOS',
+        'MOVIE_TRAILERS',
+        'ANNOUNCEMENTS'
+      ];
+    }
+
+    function hasValidPlayContentFields(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'contentType', 'category', 'streamUrl',
+          'thumbnailUrl', 'durationSec', 'featured', 'trending', 'likesEnabled',
+          'likeCount', 'viewCount', 'published', 'authorUid', 'authorEmail',
+          'createdAt', 'updatedAt', 'publishedAtMs'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'contentType', 'category', 'streamUrl',
+          'thumbnailUrl', 'durationSec', 'featured', 'trending', 'likesEnabled',
+          'likeCount', 'viewCount', 'published', 'authorUid', 'authorEmail',
+          'createdAt', 'updatedAt', 'publishedAtMs'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.description is string && data.description.size() <= 4000
+        && isValidPlayContentType(data.contentType)
+        && isValidPlayCategory(data.category)
+        && isValidOptionalHttpsUrl(data.streamUrl, 1024)
+        && isValidOptionalHttpsUrl(data.thumbnailUrl, 1024)
+        && data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.featured is bool
+        && data.trending is bool
+        && data.likesEnabled is bool
+        && data.likeCount is int && data.likeCount >= 0
+        && data.viewCount is int && data.viewCount >= 0
+        && data.published is bool
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 200
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time
+        && data.publishedAtMs is int && data.publishedAtMs >= 0;
+    }
+
+    function isValidPlayContentCreate(data) {
+      return hasValidPlayContentFields(data)
+        && data.authorUid == request.auth.uid
+        && data.likeCount == 0
+        && data.viewCount == 0;
+    }
+
+    function isValidPlayContentOwnerUpdate(data, prev) {
+      return hasValidPlayContentFields(data)
+        && data.authorUid == prev.authorUid
+        && data.authorEmail == prev.authorEmail
+        && data.createdAt == prev.createdAt
+        && data.diff(prev).affectedKeys().hasOnly([
+          'title', 'description', 'contentType', 'category', 'streamUrl',
+          'thumbnailUrl', 'durationSec', 'featured', 'trending', 'likesEnabled',
+          'published', 'publishedAtMs', 'updatedAt'
+        ]);
+    }
+
+    function isValidUserLikeCounterUpdate(data, prev) {
+      return isSignedIn()
+        && prev.published == true
+        && prev.likesEnabled == true
+        && data.diff(prev).affectedKeys().hasOnly(['likeCount'])
+        && data.likeCount is int
+        && data.likeCount >= 0
+        && (data.likeCount == prev.likeCount + 1 || data.likeCount == prev.likeCount - 1);
+    }
+
+    // -------------------------------------------------------------------------
+    // Private User Profile Validation (Google Cloud Accounts & Roles)
+    // -------------------------------------------------------------------------
+    function isValidUserRoleForCaller(role) {
+      return role == 'NORMAL_USER' || (role == 'OWNER' && isAdmin());
+    }
+
+    function hasValidUserProfileFields(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'username', 'email', 'googleAccountId',
+          'photoUrl', 'customPhotoUrl', 'city', 'dobEpochMs',
+          'accountType', 'role', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'username', 'email', 'googleAccountId',
+          'photoUrl', 'customPhotoUrl', 'city', 'dobEpochMs',
+          'accountType', 'role', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
+        && data.username is string && (
+          data.username.size() == 0 ||
+          (data.username.size() >= 3 && data.username.size() <= 24 && data.username.matches('^[a-zA-Z0-9._]+$'))
+        )
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.googleAccountId is string && data.googleAccountId.size() <= 160
+        && isValidOptionalHttpsUrl(data.photoUrl, 1024)
+        && isValidOptionalHttpsUrl(data.customPhotoUrl, 1024)
+        && data.city is string && data.city.size() <= 80
+        && data.dobEpochMs is int && data.dobEpochMs >= -2208988800000 && data.dobEpochMs <= 4102444800000
+        && data.accountType is string && data.accountType == 'GOOGLE'
+        && data.role is string && isValidUserRoleForCaller(data.role)
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfileUpdate(data, prev, userId) {
+      return hasValidUserProfileFields(data, userId)
+        && data.uid == prev.uid
+        && data.accountType == prev.accountType
+        && data.createdAt == prev.createdAt
+        && data.diff(prev).affectedKeys().hasOnly([
+          'fullName', 'username', 'email', 'googleAccountId',
+          'photoUrl', 'customPhotoUrl', 'city', 'dobEpochMs',
+          'role', 'updatedAt'
+        ]);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isVerifiedOwnerEmail()
+        && isValidId(adminUid)
+        && incoming().keys().hasAll(['email', 'role', 'createdAt'])
+        && incoming().keys().hasOnly(['email', 'role', 'createdAt'])
+        && incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 200
+        && incoming().role == 'owner'
+        && incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow delete: if isVerifiedOwnerEmail() && isValidId(adminUid);
+    }
+
+    match /announcements/{notificationId} {
+      allow get: if isSignedIn()
+        && isValidId(notificationId)
+        && (existing().published == true || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.published == true || isAdmin());
+      allow create: if isAdmin()
+        && isValidId(notificationId)
+        && isValidAnnouncementCreate(incoming());
+      allow update: if isAdmin()
+        && isValidId(notificationId)
+        && isValidAnnouncementUpdate(incoming(), existing());
+      allow delete: if isAdmin()
+        && isValidId(notificationId);
+    }
+
+    match /users/{userId} {
+      // Strictly private per-user profile: DOB, email, and city are never readable by other users
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && hasValidUserProfileFields(incoming(), userId);
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfileUpdate(incoming(), existing(), userId);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /fcmTokens/{tokenId} {
+        allow get, list: if isSignedIn() && (isOwner(userId) || isAdmin());
+        allow create: if isOwner(userId)
+          && isValidId(tokenId)
+          && isValidDeviceToken(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(tokenId)
+          && isValidDeviceToken(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().deviceId == existing().deviceId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'token', 'appVersion', 'subscribedTopic', 'notificationsEnabled', 'updatedAt'
+          ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(tokenId);
+      }
+    }
+
+    match /playContent/{contentId} {
+      allow get: if isSignedIn()
+        && isValidId(contentId)
+        && (existing().published == true || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.published == true || isAdmin());
+      allow create: if isAdmin()
+        && isValidId(contentId)
+        && isValidPlayContentCreate(incoming());
+      allow update: if isValidId(contentId) && (
+        (isAdmin() && isValidPlayContentOwnerUpdate(incoming(), existing())) ||
+        isValidUserLikeCounterUpdate(incoming(), existing())
+      );
+      allow delete: if isAdmin() && isValidId(contentId);
+
+      match /likes/{userId} {
+        allow get: if isOwner(userId) || isAdmin();
+        allow list: if isAdmin();
+        allow create: if isOwner(userId)
+          && isValidId(contentId)
+          && incoming().keys().hasAll(['userId', 'createdAt'])
+          && incoming().keys().hasOnly(['userId', 'createdAt'])
+          && incoming().userId == userId
+          && incoming().createdAt is timestamp
+          && incoming().createdAt <= request.time
+          && get(/databases/$(database)/documents/playContent/$(contentId)).data.published == true
+          && get(/databases/$(database)/documents/playContent/$(contentId)).data.likesEnabled == true;
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+  }
+}

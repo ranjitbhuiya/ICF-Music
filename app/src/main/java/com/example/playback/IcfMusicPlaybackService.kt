@@ -26,6 +26,10 @@ class IcfMusicPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(com.example.localization.LanguageManager.wrapContext(base))
+    }
+
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
@@ -87,19 +91,17 @@ class IcfMusicPlaybackService : MediaSessionService() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val localized = com.example.localization.LanguageManager.wrapContext(this)
             val manager = getSystemService(NotificationManager::class.java) ?: return
-            val existing = manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID)
-            if (existing == null) {
-                val channel = NotificationChannel(
-                    NOTIFICATION_CHANNEL_ID,
-                    getString(R.string.notification_channel_playback),
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = getString(R.string.notification_channel_playback_desc)
-                    setShowBadge(false)
-                }
-                manager.createNotificationChannel(channel)
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                localized.getString(R.string.notification_channel_playback),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = localized.getString(R.string.notification_channel_playback_desc)
+                setShowBadge(false)
             }
+            manager.createNotificationChannel(channel)
         }
     }
 }

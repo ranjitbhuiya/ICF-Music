@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -36,19 +38,28 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.example.data.local.ProfilePhotoStorageManager
+import com.example.localization.LanguageManager
 import com.example.model.BottomNavTab
 import com.example.model.LibraryCategoryTab
 import com.example.model.PlaylistWithSongs
@@ -59,6 +70,8 @@ import com.example.ui.components.AddToPlaylistBottomSheet
 import com.example.ui.components.IcfBottomNavigationBar
 import com.example.ui.components.PersistentMiniPlayer
 import com.example.ui.components.PlaylistNameDialog
+import com.example.ui.components.ProfilePhotoCropperScreen
+import com.example.ui.components.ProfilePhotoViewerOverlay
 import com.example.ui.components.QueueBottomSheet
 import com.example.ui.components.SongOptionsBottomSheet
 import com.example.ui.components.SortOptionsBottomSheet
@@ -73,19 +86,79 @@ import com.example.ui.screens.GenreDetailScreen
 import com.example.ui.screens.HomeHubScreen
 import com.example.ui.screens.HomeLibraryScreen
 import com.example.ui.screens.IntroSplashScreen
+import com.example.notifications.NotificationConstants
+import com.example.ui.screens.LanguageSelectionScreen
+import com.example.ui.screens.NotificationCenterScreen
+import com.example.ui.screens.NotificationDetailScreen
+import com.example.ui.screens.OwnerAdminNotificationScreen
+import com.example.ui.screens.OwnerContentDashboardScreen
+import com.example.ui.screens.PlayContentDetailScreen
+import com.example.ui.screens.PlayHubScreen
 import com.example.ui.screens.PlaylistDetailScreen
+import com.example.ui.screens.ProfileEditorScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RecentHistoryScreen
 import com.example.ui.screens.SearchScreen
+import com.example.ui.quickshare.QuickShareHost
 import com.example.ui.theme.IcfMusicTheme
 import com.example.viewmodel.AppDestination
 import com.example.viewmodel.MusicViewModel
+import com.example.viewmodel.NotificationViewModel
+import com.example.viewmodel.PlayViewModel
+import com.example.viewmodel.ProfileViewModel
+import com.example.viewmodel.QuickShareViewModel
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MusicViewModel by viewModels {
         val app = application as IcfMusicApplication
         MusicViewModel.Factory(app.repository, app.playerController)
+    }
+
+    private val quickShareViewModel: QuickShareViewModel by viewModels {
+        val app = application as IcfMusicApplication
+        QuickShareViewModel.Factory(
+            appContext = app,
+            transferHistoryDao = app.database.transferHistoryDao(),
+            onAudioFilesReceived = { viewModel.rescanLibrary(showToast = true) }
+        )
+    }
+
+    private val notificationViewModel: NotificationViewModel by viewModels {
+        val app = application as IcfMusicApplication
+        NotificationViewModel.Factory(
+            appContext = app,
+            notificationDao = app.database.notificationDao(),
+            preferencesStore = app.preferencesStore,
+            authManager = app.ownerAuthManager,
+            cloudRepository = app.notificationCloudRepository
+        )
+    }
+
+    private val playViewModel: PlayViewModel by viewModels {
+        val app = application as IcfMusicApplication
+        PlayViewModel.Factory(
+            appContext = app,
+            authManager = app.ownerAuthManager,
+            playRepository = app.playContentRepository,
+            notificationCloudRepository = app.notificationCloudRepository
+        )
+    }
+
+    private val profileViewModel: ProfileViewModel by viewModels {
+        val app = application as IcfMusicApplication
+        ProfileViewModel.Factory(
+            appContext = app,
+            localProfileStore = app.localProfileStore,
+            preferencesStore = app.preferencesStore,
+            authManager = app.ownerAuthManager,
+            cloudProfileRepository = app.cloudUserProfileRepository,
+            notificationCloudRepository = app.notificationCloudRepository
+        )
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LanguageManager.wrapContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,11 +168,44 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val preferences by viewModel.preferences.collectAsStateWithLifecycle()
-            IcfMusicTheme(
-                themeMode = preferences.themeMode,
-                accentPreset = preferences.accentPreset
+            val baseContext = LocalContext.current
+            val systemConfig = LocalConfiguration.current
+            val localizedContext = remember(preferences.appLanguageTag, systemConfig) {
+                LanguageManager.createLocalizedContext(baseContext, preferences.appLanguageTag)
+            }
+            val localizedConfig = remember(localizedContext) {
+                localizedContext.resources.configuration
+            }
+            val layoutDirection = remember(preferences.appLanguageTag) {
+                if (LanguageManager.isRtlLanguage(preferences.appLanguageTag)) {
+                    LayoutDirection.Rtl
+                } else {
+                    LayoutDirection.Ltr
+                }
+            }
+
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig,
+                LocalLayoutDirection provides layoutDirection,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOnBackPressedDispatcherOwner provides this@MainActivity,
+                LocalLifecycleOwner provides this@MainActivity,
+                LocalViewModelStoreOwner provides this@MainActivity
             ) {
-                IcfMusicAppRoot(viewModel = viewModel)
+                IcfMusicTheme(
+                    themeMode = preferences.themeMode,
+                    accentPreset = preferences.accentPreset
+                ) {
+                    IcfMusicAppRoot(
+                        activityContext = this@MainActivity,
+                        viewModel = viewModel,
+                        quickShareViewModel = quickShareViewModel,
+                        notificationViewModel = notificationViewModel,
+                        playViewModel = playViewModel,
+                        profileViewModel = profileViewModel
+                    )
+                }
             }
         }
     }
@@ -113,6 +219,12 @@ class MainActivity : ComponentActivity() {
     private fun handleIntentExtras(intent: Intent?) {
         if (intent?.getBooleanExtra(IcfMusicPlaybackService.EXTRA_OPEN_FULL_PLAYER, false) == true) {
             viewModel.openFullPlayer()
+        }
+        val openNotificationId = intent?.getStringExtra(NotificationConstants.EXTRA_OPEN_NOTIFICATION_ID)
+        if (!openNotificationId.isNullOrBlank()) {
+            viewModel.markIntroCompleted()
+            viewModel.closeFullPlayer()
+            viewModel.navigateTo(AppDestination.NotificationDetail(openNotificationId))
         }
     }
 }
@@ -143,7 +255,14 @@ private fun Context.openAppSettings() {
 }
 
 @Composable
-fun IcfMusicAppRoot(viewModel: MusicViewModel) {
+fun IcfMusicAppRoot(
+    activityContext: Context,
+    viewModel: MusicViewModel,
+    quickShareViewModel: QuickShareViewModel,
+    notificationViewModel: NotificationViewModel,
+    playViewModel: PlayViewModel,
+    profileViewModel: ProfileViewModel
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -174,6 +293,29 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
     val recommendedMixes by viewModel.recommendedMixes.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
 
+    val unreadNotificationsCount by notificationViewModel.unreadCount.collectAsStateWithLifecycle()
+    val filteredNotifications by notificationViewModel.filteredNotifications.collectAsStateWithLifecycle()
+    val selectedNotificationFilter by notificationViewModel.selectedFilter.collectAsStateWithLifecycle()
+    val pushNotificationsEnabled by notificationViewModel.pushNotificationsEnabled.collectAsStateWithLifecycle()
+    val authState by notificationViewModel.authState.collectAsStateWithLifecycle()
+    val composeDraft by notificationViewModel.composeDraft.collectAsStateWithLifecycle()
+    val isSendingNotification by notificationViewModel.isSending.collectAsStateWithLifecycle()
+    val lastDeliveryMessage by notificationViewModel.lastDeliveryMessage.collectAsStateWithLifecycle()
+    val adminAnnouncements by notificationViewModel.adminAnnouncements.collectAsStateWithLifecycle()
+
+    val playFeedUiState by playViewModel.feedUiState.collectAsStateWithLifecycle()
+    val playFilteredItems by playViewModel.filteredPublishedItems.collectAsStateWithLifecycle()
+    val playSearchQuery by playViewModel.searchQuery.collectAsStateWithLifecycle()
+    val playSelectedFilter by playViewModel.selectedFilter.collectAsStateWithLifecycle()
+    val playDraft by playViewModel.draft.collectAsStateWithLifecycle()
+    val playOwnerPublished by playViewModel.ownerPublishedItems.collectAsStateWithLifecycle()
+    val playOwnerDrafts by playViewModel.ownerDraftItems.collectAsStateWithLifecycle()
+    val playIsSubmitting by playViewModel.isSubmitting.collectAsStateWithLifecycle()
+    val playIsUploading by playViewModel.isUploadingMedia.collectAsStateWithLifecycle()
+    val playUploadProgress by playViewModel.uploadProgress.collectAsStateWithLifecycle()
+    val playStatusBanner by playViewModel.statusBanner.collectAsStateWithLifecycle()
+    val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
+
     val snackbarHostState = remember { SnackbarHostState() }
     var permissionRequestedOnce by remember { mutableStateOf(false) }
 
@@ -188,6 +330,11 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
     var renamingPlaylist by remember { mutableStateOf<PlaylistWithSongs?>(null) }
     var deletingPlaylist by remember { mutableStateOf<PlaylistWithSongs?>(null) }
     var addSongsTargetPlaylistId by remember { mutableStateOf<Long?>(null) }
+    var showProfilePhotoViewer by remember { mutableStateOf(false) }
+    var pendingProfileCropUri by remember { mutableStateOf<Uri?>(null) }
+    var cropForEditorDraft by remember { mutableStateOf(false) }
+    var editorDraftPhotoPath by remember { mutableStateOf<String?>(null) }
+    var profilePhotoMenuTrigger by remember { mutableStateOf(0) }
 
     // Return to Home tab when pressing back from Explore, Library, Downloads, or Profile
     BackHandler(enabled = currentDestination == AppDestination.RootTabs && selectedBottomTab != BottomNavTab.HOME && !isFullPlayerOpen) {
@@ -212,11 +359,12 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
         permissionsLauncher.launch(perms)
     }
 
-    // Re-check permissions on resume (e.g. after returning from Android App Settings)
+    // Re-check permissions & refresh Google session/photo on resume
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.onPermissionStatusUpdated(context.hasAudioReadPermission())
+                profileViewModel.refreshGoogleSessionOnResume()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -237,8 +385,38 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
         }
     }
 
+    LaunchedEffect(preferences.listenerName) {
+        quickShareViewModel.syncListenerName(preferences.listenerName)
+    }
+
+    val latestContext by rememberUpdatedState(context)
+
     LaunchedEffect(Unit) {
-        viewModel.snackbarMessages.collect { message ->
+        viewModel.snackbarMessages.collect { uiText ->
+            snackbarHostState.showSnackbar(uiText.asString(latestContext))
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        quickShareViewModel.events.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        notificationViewModel.events.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        playViewModel.events.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        profileViewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
     }
@@ -314,7 +492,11 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
                                         viewModel.selectLibraryTab(LibraryCategoryTab.FAVORITES)
                                         viewModel.selectBottomTab(BottomNavTab.LIBRARY)
                                     },
-                                    onOpenSongOptions = { optionsSong = it }
+                                    onOpenSongOptions = { optionsSong = it },
+                                    unreadNotificationsCount = unreadNotificationsCount,
+                                    onOpenNotifications = {
+                                        viewModel.navigateTo(AppDestination.NotificationCenter)
+                                    }
                                 )
 
                                 BottomNavTab.EXPLORE -> ExploreOfflineScreen(
@@ -394,29 +576,24 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
                                     }
                                 )
 
-                                BottomNavTab.DOWNLOADS -> DownloadsScreen(
-                                    hasAudioPermission = hasAudioPermission,
-                                    showPermissionSettingsFallback = permissionRequestedOnce && !hasAudioPermission,
-                                    isScanning = isScanning,
-                                    showDownloadsFolderOnly = showDownloadsFolderOnly,
-                                    downloadedSongs = downloadedSongs,
-                                    downloadedFolders = downloadedFolders,
-                                    allSongs = sortedSongs,
-                                    allFolders = folders,
-                                    playbackState = playbackState,
-                                    onToggleScope = viewModel::setShowDownloadsFolderOnly,
-                                    onRequestPermission = requestAudioPermissions,
-                                    onOpenAppSettings = { context.openAppSettings() },
-                                    onRescan = { viewModel.rescanLibrary(showToast = true) },
-                                    onOpenSearch = { viewModel.navigateTo(AppDestination.Search) },
-                                    onOpenFolder = { path ->
-                                        viewModel.navigateTo(AppDestination.FolderDetail(path))
+                                BottomNavTab.PLAY -> PlayHubScreen(
+                                    feedState = playFeedUiState,
+                                    filteredItems = playFilteredItems,
+                                    searchQuery = playSearchQuery,
+                                    selectedFilter = playSelectedFilter,
+                                    authState = authState,
+                                    onSearchQueryChange = playViewModel::updateSearchQuery,
+                                    onSelectFilter = playViewModel::selectFilter,
+                                    onRefresh = playViewModel::refreshFeed,
+                                    onSignInWithGoogle = {
+                                        notificationViewModel.signInWithGoogle(activityContext)
                                     },
-                                    onPlaySongs = { list, index, source ->
-                                        viewModel.playSongList(list, index, source)
+                                    onOpenContent = { item ->
+                                        viewModel.navigateTo(AppDestination.PlayContentDetail(item.id))
                                     },
-                                    onShuffleSongs = viewModel::shuffleAndPlay,
-                                    onOpenSongOptions = { optionsSong = it }
+                                    onOpenOwnerStudio = {
+                                        viewModel.navigateTo(AppDestination.OwnerContentDashboard)
+                                    }
                                 )
 
                                 BottomNavTab.PROFILE -> ProfileScreen(
@@ -429,6 +606,16 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
                                     playlistsCount = playlists.size,
                                     recentHistoryCount = recentHistory.size,
                                     onUpdateListenerName = viewModel::updateListenerName,
+                                    onOpenPhotoViewer = { showProfilePhotoViewer = true },
+                                    onOpenPhotoCropper = { uri ->
+                                        cropForEditorDraft = false
+                                        pendingProfileCropUri = uri
+                                    },
+                                    onRemoveProfilePhoto = {
+                                        profileViewModel.removeCurrentProfilePhoto()
+                                    },
+                                    onProfileMessage = viewModel::showMessage,
+                                    openPhotoMenuSignal = profilePhotoMenuTrigger,
                                     onToggleDarkMode = viewModel::toggleDarkMode,
                                     onSelectThemeMode = viewModel::setThemeMode,
                                     onSelectAccent = viewModel::setAccentPreset,
@@ -444,7 +631,45 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
                                     onToggleShuffle = viewModel::toggleShuffle,
                                     onCycleRepeat = viewModel::cycleRepeatMode,
                                     onOpenRecentHistory = { viewModel.navigateTo(AppDestination.RecentHistory) },
-                                    onClearPlayHistory = viewModel::clearPlayHistory
+                                    onClearPlayHistory = viewModel::clearPlayHistory,
+                                    onOpenQuickShare = quickShareViewModel::openHomeSheet,
+                                    onOpenLanguageSettings = { viewModel.navigateTo(AppDestination.AppLanguage) },
+                                    unreadNotificationsCount = unreadNotificationsCount,
+                                    isVerifiedOwner = authState.isVerifiedOwner || profileState.isVerifiedOwner,
+                                    onOpenNotifications = {
+                                        viewModel.navigateTo(AppDestination.NotificationCenter)
+                                    },
+                                    onOpenOwnerAdminPanel = {
+                                        viewModel.navigateTo(AppDestination.OwnerAdminPanel)
+                                    },
+                                    onOpenOwnerPlayStudio = {
+                                        viewModel.navigateTo(AppDestination.OwnerContentDashboard)
+                                    },
+                                    onOpenDownloads = {
+                                        viewModel.navigateTo(AppDestination.Downloads)
+                                    },
+                                    profileState = profileState,
+                                    onOpenCreateLocalProfile = {
+                                        editorDraftPhotoPath = null
+                                        viewModel.navigateTo(AppDestination.ProfileEditor(isGoogleProfile = false))
+                                    },
+                                    onOpenEditProfile = { isGoogle ->
+                                        editorDraftPhotoPath = null
+                                        viewModel.navigateTo(AppDestination.ProfileEditor(isGoogleProfile = isGoogle))
+                                    },
+                                    onContinueWithGoogle = {
+                                        profileViewModel.continueWithGoogle(activityContext)
+                                    },
+                                    onSwitchGoogleAccount = {
+                                        profileViewModel.switchGoogleAccount(activityContext)
+                                    },
+                                    onSignOutGoogle = profileViewModel::signOutGoogle,
+                                    onDeleteLocalProfile = {
+                                        profileViewModel.deleteLocalProfile()
+                                    },
+                                    onDeleteCloudAccount = {
+                                        profileViewModel.deleteCloudAccount()
+                                    }
                                 )
                             }
                         }
@@ -554,6 +779,179 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
                             onOpenSongOptions = { optionsSong = it }
                         )
                     }
+
+                    AppDestination.AppLanguage -> LanguageSelectionScreen(
+                        currentLanguageTag = preferences.appLanguageTag,
+                        onBack = { viewModel.navigateBack() },
+                        onApplyLanguage = { languageTag ->
+                            viewModel.setAppLanguage(languageTag)
+                            viewModel.navigateBack()
+                        }
+                    )
+
+                    AppDestination.NotificationCenter -> NotificationCenterScreen(
+                        notifications = filteredNotifications,
+                        unreadCount = unreadNotificationsCount,
+                        selectedFilter = selectedNotificationFilter,
+                        pushNotificationsEnabled = pushNotificationsEnabled,
+                        onBack = { viewModel.navigateBack() },
+                        onSelectFilter = notificationViewModel::setFilter,
+                        onOpenNotification = { item ->
+                            notificationViewModel.markAsRead(item.id)
+                            viewModel.navigateTo(AppDestination.NotificationDetail(item.id))
+                        },
+                        onMarkAsRead = notificationViewModel::markAsRead,
+                        onMarkAllAsRead = notificationViewModel::markAllAsRead,
+                        onClearHistory = notificationViewModel::clearNotificationHistory,
+                        onTogglePushNotifications = notificationViewModel::setPushNotificationsEnabled
+                    )
+
+                    is AppDestination.NotificationDetail -> {
+                        val detailItem by remember(dest.notificationId) {
+                            notificationViewModel.observeNotificationById(dest.notificationId)
+                        }.collectAsStateWithLifecycle(initialValue = null)
+                        NotificationDetailScreen(
+                            notification = detailItem,
+                            onBack = { viewModel.navigateBack() },
+                            onMarkAsRead = notificationViewModel::markAsRead,
+                            onInvalidLink = viewModel::showMessage
+                        )
+                    }
+
+                    AppDestination.OwnerAdminPanel -> OwnerAdminNotificationScreen(
+                        authState = authState,
+                        draft = composeDraft,
+                        isSending = isSendingNotification,
+                        lastDeliveryMessage = lastDeliveryMessage,
+                        adminHistory = adminAnnouncements,
+                        onBack = { viewModel.navigateBack() },
+                        onSignInWithGoogle = {
+                            notificationViewModel.signInWithGoogle(activityContext)
+                        },
+                        onSignOut = notificationViewModel::signOut,
+                        onUpdateDraft = notificationViewModel::updateDraft,
+                        onSelectCategory = notificationViewModel::selectDraftCategory,
+                        onSendNotification = notificationViewModel::sendNotification,
+                        onDeleteAnnouncement = notificationViewModel::deleteCloudAnnouncement
+                    )
+
+                    AppDestination.Downloads -> DownloadsScreen(
+                        hasAudioPermission = hasAudioPermission,
+                        showPermissionSettingsFallback = permissionRequestedOnce && !hasAudioPermission,
+                        isScanning = isScanning,
+                        showDownloadsFolderOnly = showDownloadsFolderOnly,
+                        downloadedSongs = downloadedSongs,
+                        downloadedFolders = downloadedFolders,
+                        allSongs = sortedSongs,
+                        allFolders = folders,
+                        playbackState = playbackState,
+                        onToggleScope = viewModel::setShowDownloadsFolderOnly,
+                        onRequestPermission = requestAudioPermissions,
+                        onOpenAppSettings = { context.openAppSettings() },
+                        onRescan = { viewModel.rescanLibrary(showToast = true) },
+                        onOpenSearch = { viewModel.navigateTo(AppDestination.Search) },
+                        onOpenFolder = { path ->
+                            viewModel.navigateTo(AppDestination.FolderDetail(path))
+                        },
+                        onPlaySongs = { list, index, source ->
+                            viewModel.playSongList(list, index, source)
+                        },
+                        onShuffleSongs = viewModel::shuffleAndPlay,
+                        onOpenSongOptions = { optionsSong = it },
+                        onBack = { viewModel.navigateBack() }
+                    )
+
+                    is AppDestination.PlayContentDetail -> {
+                        val contentItem = playViewModel.findContentById(dest.contentId)
+                        val isLiked by remember(dest.contentId, authState.uid) {
+                            playViewModel.observeUserLiked(dest.contentId)
+                        }.collectAsStateWithLifecycle(initialValue = false)
+
+                        PlayContentDetailScreen(
+                            item = contentItem,
+                            isLiked = isLiked,
+                            isVerifiedOwner = authState.isVerifiedOwner,
+                            onBack = { viewModel.navigateBack() },
+                            onPauseLocalMusic = viewModel::pausePlaybackIfPlaying,
+                            onToggleLike = playViewModel::toggleLike,
+                            onOwnerEdit = { item ->
+                                playViewModel.loadForEditing(item)
+                                viewModel.navigateTo(AppDestination.OwnerContentDashboard)
+                            },
+                            onMessage = viewModel::showMessage
+                        )
+                    }
+
+                    AppDestination.OwnerContentDashboard -> OwnerContentDashboardScreen(
+                        authState = authState,
+                        draft = playDraft,
+                        publishedItems = playOwnerPublished,
+                        draftItems = playOwnerDrafts,
+                        isSubmitting = playIsSubmitting,
+                        isUploadingMedia = playIsUploading,
+                        uploadProgress = playUploadProgress,
+                        statusBanner = playStatusBanner,
+                        onBack = { viewModel.navigateBack() },
+                        onSignInWithGoogle = {
+                            notificationViewModel.signInWithGoogle(activityContext)
+                        },
+                        onSignOut = notificationViewModel::signOut,
+                        onStartNewVideo = playViewModel::startNewVideoUpload,
+                        onStartNewPost = playViewModel::startNewPostCreation,
+                        onUpdateDraft = playViewModel::updateDraft,
+                        onSelectContentType = playViewModel::selectContentType,
+                        onSelectCategory = playViewModel::selectCategory,
+                        onUploadThumbnail = playViewModel::uploadThumbnailOrImage,
+                        onUploadVideoFile = playViewModel::uploadVideoFile,
+                        onSaveOrPublish = playViewModel::saveOrPublishContent,
+                        onEditItem = playViewModel::loadForEditing,
+                        onSetPublishedStatus = playViewModel::setPublishedStatus,
+                        onDeleteItem = playViewModel::deleteContent
+                    )
+
+                    is AppDestination.ProfileEditor -> ProfileEditorScreen(
+                        isGoogleProfile = dest.isGoogleProfile,
+                        profileState = profileState,
+                        draftPhotoPath = editorDraftPhotoPath,
+                        onBack = {
+                            editorDraftPhotoPath = null
+                            viewModel.navigateBack()
+                        },
+                        onRequestCropPhoto = { uri ->
+                            cropForEditorDraft = true
+                            pendingProfileCropUri = uri
+                        },
+                        onClearDraftPhoto = {
+                            editorDraftPhotoPath = null
+                            if (!dest.isGoogleProfile) {
+                                profileViewModel.removeCurrentProfilePhoto()
+                            }
+                        },
+                        onSaveLocalProfile = { fullName, username, dobMs, city, photoPath ->
+                            profileViewModel.saveLocalProfile(
+                                fullName = fullName,
+                                username = username,
+                                dobEpochMs = dobMs,
+                                city = city,
+                                photoPath = photoPath
+                            ) {
+                                editorDraftPhotoPath = null
+                                viewModel.navigateBack()
+                            }
+                        },
+                        onSaveGoogleProfile = { fullName, username, dobMs, city ->
+                            profileViewModel.updateGoogleProfile(
+                                fullName = fullName,
+                                username = username,
+                                dobEpochMs = dobMs,
+                                city = city
+                            ) {
+                                editorDraftPhotoPath = null
+                                viewModel.navigateBack()
+                            }
+                        },
+                        onMessage = viewModel::showMessage
+                    )
                 }
             }
         }
@@ -585,6 +983,57 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
                     onVolumeChange = viewModel::setVolumeFraction
                 )
             }
+        }
+
+        // ICF Music Quick Share Overlay & Home Sheet
+        QuickShareHost(
+            quickShareViewModel = quickShareViewModel,
+            localSongs = sortedSongs
+        )
+
+        // Full-Screen Profile Photo Viewer Overlay (Edge-to-Edge Activity Window)
+        if (showProfilePhotoViewer) {
+            ProfilePhotoViewerOverlay(
+                listenerName = profileState.effectiveFullName,
+                profilePhotoPath = profileState.effectiveLocalPhotoPath ?: preferences.profilePhotoPath,
+                remotePhotoUrl = profileState.effectiveRemotePhotoUrl,
+                onDismiss = { showProfilePhotoViewer = false },
+                onChangePhoto = { profilePhotoMenuTrigger++ }
+            )
+        }
+
+        // Full-Screen Profile Photo Crop & Reposition Overlay (Edge-to-Edge Activity Window)
+        pendingProfileCropUri?.let { cropUri ->
+            val currentPreviousPhoto = if (cropForEditorDraft) {
+                editorDraftPhotoPath ?: profileState.effectiveLocalPhotoPath
+            } else {
+                profileState.effectiveLocalPhotoPath ?: preferences.profilePhotoPath
+            }
+            ProfilePhotoCropperScreen(
+                sourceUri = cropUri,
+                previousPhotoPath = currentPreviousPhoto,
+                onCancel = {
+                    pendingProfileCropUri = null
+                    cropForEditorDraft = false
+                    ProfilePhotoStorageManager.cleanupTempCameraFile(context)
+                },
+                onSaved = { savedPath ->
+                    if (cropForEditorDraft) {
+                        val editingGoogle = (currentDestination as? AppDestination.ProfileEditor)?.isGoogleProfile == true
+                        editorDraftPhotoPath = savedPath
+                        if (editingGoogle) {
+                            profileViewModel.onCroppedProfilePhotoSaved(savedPath, forceLocalTarget = false)
+                        }
+                    } else {
+                        profileViewModel.onCroppedProfilePhotoSaved(savedPath, forceLocalTarget = false)
+                    }
+                    pendingProfileCropUri = null
+                    cropForEditorDraft = false
+                },
+                onError = { message ->
+                    viewModel.showMessage(message)
+                }
+            )
         }
 
         // Launch Animation Intro Video Overlay
@@ -663,8 +1112,8 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
 
     if (showCreatePlaylistDialog) {
         PlaylistNameDialog(
-            title = "Create Playlist",
-            confirmLabel = "Create",
+            title = stringResource(R.string.dialog_create_playlist_title),
+            confirmLabel = stringResource(R.string.action_create),
             onDismiss = {
                 showCreatePlaylistDialog = false
                 createPlaylistInitialSongId = null
@@ -677,9 +1126,9 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
 
     renamingPlaylist?.let { playlist ->
         PlaylistNameDialog(
-            title = "Rename Playlist",
+            title = stringResource(R.string.action_rename_playlist),
             initialName = playlist.name,
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.action_save),
             onDismiss = { renamingPlaylist = null },
             onConfirm = { newName ->
                 viewModel.renamePlaylist(playlist.id, newName)
@@ -691,10 +1140,15 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
         AlertDialog(
             onDismissRequest = { deletingPlaylist = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Delete Playlist?", style = MaterialTheme.typography.titleLarge) },
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_delete_playlist_title),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
             text = {
                 Text(
-                    text = "Delete \"${playlist.name}\"? Your local audio files will not be deleted.",
+                    text = stringResource(R.string.dialog_delete_playlist_msg, playlist.name),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -705,12 +1159,12 @@ fun IcfMusicAppRoot(viewModel: MusicViewModel) {
                         deletingPlaylist = null
                     }
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingPlaylist = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )

@@ -27,7 +27,11 @@ class AppPreferencesStore(private val context: Context) {
         val ACCENT_PRESET = stringPreferencesKey("accent_preset")
         val DEFAULT_SORT = stringPreferencesKey("default_sort")
         val LISTENER_NAME = stringPreferencesKey("listener_name")
+        val PROFILE_PHOTO_PATH = stringPreferencesKey("profile_photo_path")
+        val APP_LANGUAGE_TAG = stringPreferencesKey("app_language_tag")
         val AUTO_SCAN_ON_LAUNCH = booleanPreferencesKey("auto_scan_on_launch")
+        val PUSH_NOTIFICATIONS_ENABLED = booleanPreferencesKey("push_notifications_enabled")
+        val DEVICE_INSTALL_ID = stringPreferencesKey("device_install_id")
         val LAST_SONG_ID = longPreferencesKey("last_song_id")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         val SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
@@ -47,7 +51,12 @@ class AppPreferencesStore(private val context: Context) {
             accentPreset = AccentPreset.fromName(prefs[Keys.ACCENT_PRESET]),
             defaultSort = SortOption.fromName(prefs[Keys.DEFAULT_SORT]),
             listenerName = prefs[Keys.LISTENER_NAME]?.takeIf { it.isNotBlank() } ?: "ICF Listener",
+            profilePhotoPath = prefs[Keys.PROFILE_PHOTO_PATH]?.takeIf { it.isNotBlank() },
+            appLanguageTag = com.example.localization.LanguageManager.normalizeLanguageTag(
+                prefs[Keys.APP_LANGUAGE_TAG]
+            ),
             autoScanOnLaunch = prefs[Keys.AUTO_SCAN_ON_LAUNCH] ?: true,
+            pushNotificationsEnabled = prefs[Keys.PUSH_NOTIFICATIONS_ENABLED] ?: true,
             lastPlayedSongId = prefs[Keys.LAST_SONG_ID] ?: -1L,
             lastPositionMs = prefs[Keys.LAST_POSITION_MS] ?: 0L,
             shuffleEnabled = prefs[Keys.SHUFFLE_ENABLED] ?: false,
@@ -81,10 +90,50 @@ class AppPreferencesStore(private val context: Context) {
         }
     }
 
+    suspend fun setProfilePhotoPath(path: String?) {
+        context.icfPreferencesDataStore.edit { prefs ->
+            if (path.isNullOrBlank()) {
+                prefs.remove(Keys.PROFILE_PHOTO_PATH)
+            } else {
+                prefs[Keys.PROFILE_PHOTO_PATH] = path
+            }
+        }
+    }
+
+    suspend fun setAppLanguageTag(languageTag: String) {
+        val normalized = com.example.localization.LanguageManager.normalizeLanguageTag(languageTag)
+        com.example.localization.LanguageManager.saveBootstrapLanguageTag(context, normalized)
+        com.example.localization.LanguageManager.syncPlatformLocaleManager(context, normalized)
+        context.icfPreferencesDataStore.edit { prefs ->
+            prefs[Keys.APP_LANGUAGE_TAG] = normalized
+        }
+    }
+
     suspend fun setAutoScanOnLaunch(enabled: Boolean) {
         context.icfPreferencesDataStore.edit { prefs ->
             prefs[Keys.AUTO_SCAN_ON_LAUNCH] = enabled
         }
+    }
+
+    suspend fun setPushNotificationsEnabled(enabled: Boolean) {
+        context.icfPreferencesDataStore.edit { prefs ->
+            prefs[Keys.PUSH_NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun getOrCreateDeviceInstallId(): String {
+        var resolved = ""
+        context.icfPreferencesDataStore.edit { prefs ->
+            val existing = prefs[Keys.DEVICE_INSTALL_ID]
+            if (!existing.isNullOrBlank()) {
+                resolved = existing
+            } else {
+                val generated = "dev_" + java.util.UUID.randomUUID().toString().replace("-", "").take(24)
+                prefs[Keys.DEVICE_INSTALL_ID] = generated
+                resolved = generated
+            }
+        }
+        return resolved
     }
 
     suspend fun savePlaybackState(

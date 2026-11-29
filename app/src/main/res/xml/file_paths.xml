@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path
+        name="icf_downloads"
+        path="Download/ICF Music/" />
+    <external-path
+        name="all_downloads"
+        path="Download/" />
+    <cache-path
+        name="quick_share_cache"
+        path="." />
+</paths>

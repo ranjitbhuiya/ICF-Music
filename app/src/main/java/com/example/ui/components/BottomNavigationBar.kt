@@ -21,16 +21,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,7 +106,7 @@ fun IcfBottomNavigationBar(
                     val isSelected = tab == selectedTab
                     val (selectedIcon, unselectedIcon) = tab.icons()
                     BottomNavItem(
-                        label = tab.label,
+                        label = stringResource(tab.labelRes),
                         icon = if (isSelected) selectedIcon else unselectedIcon,
                         selected = isSelected,
                         pillColor = pillColor,
@@ -198,6 +199,6 @@ private fun BottomNavTab.icons(): Pair<ImageVector, ImageVector> = when (this) {
     BottomNavTab.HOME -> Icons.Filled.Home to Icons.Outlined.Home
     BottomNavTab.EXPLORE -> Icons.Filled.Explore to Icons.Outlined.Explore
     BottomNavTab.LIBRARY -> Icons.Filled.LibraryMusic to Icons.Outlined.LibraryMusic
-    BottomNavTab.DOWNLOADS -> Icons.Filled.Download to Icons.Outlined.Download
+    BottomNavTab.PLAY -> Icons.Filled.PlayCircle to Icons.Outlined.PlayCircle
     BottomNavTab.PROFILE -> Icons.Filled.Person to Icons.Outlined.Person
 }

@@ -1,0 +1,13 @@
+{
+  "name": "icf-music-push-functions",
+  "version": "1.4.0",
+  "description": "Firebase Cloud Functions for ICF Music Owner-Controlled Push Notification System",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.1.0"
+  }
+}

@@ -40,6 +40,14 @@ sealed interface AppDestination {
     data object RootTabs : AppDestination
     data object Search : AppDestination
     data object RecentHistory : AppDestination
+    data object Downloads : AppDestination
+    data object AppLanguage : AppDestination
+    data object NotificationCenter : AppDestination
+    data class NotificationDetail(val notificationId: String) : AppDestination
+    data object OwnerAdminPanel : AppDestination
+    data class PlayContentDetail(val contentId: String) : AppDestination
+    data object OwnerContentDashboard : AppDestination
+    data class ProfileEditor(val isGoogleProfile: Boolean = false) : AppDestination
     data class PlaylistDetail(val playlistId: Long) : AppDestination
     data class FolderDetail(val folderPath: String) : AppDestination
     data class ArtistDetail(val artistName: String) : AppDestination
@@ -82,8 +90,8 @@ class MusicViewModel(
     private val _hasCompletedIntro = MutableStateFlow(false)
     val hasCompletedIntro: StateFlow<Boolean> = _hasCompletedIntro.asStateFlow()
 
-    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+    private val _snackbarMessages = MutableSharedFlow<com.example.localization.UiText>(extraBufferCapacity = 4)
+    val snackbarMessages: SharedFlow<com.example.localization.UiText> = _snackbarMessages.asSharedFlow()
 
     val isScanning: StateFlow<Boolean> = repository.isScanning
 
@@ -229,7 +237,7 @@ class MusicViewModel(
 
     fun rescanLibrary(showToast: Boolean = true) {
         if (!_hasAudioPermission.value) {
-            if (showToast) emitMessage("Audio permission is required to scan local music.")
+            if (showToast) emitRes(com.example.R.string.msg_audio_perm_required)
             return
         }
         viewModelScope.launch {
@@ -247,10 +255,11 @@ class MusicViewModel(
                 )
             }
             if (showToast) {
-                emitMessage(
-                    if (songs.isEmpty()) "No local audio files found on device."
-                    else "Library updated: ${songs.size} offline track(s) found."
-                )
+                if (songs.isEmpty()) {
+                    emitRes(com.example.R.string.msg_no_local_audio_found)
+                } else {
+                    emitRes(com.example.R.string.msg_library_updated, songs.size)
+                }
             }
         }
     }
@@ -277,7 +286,7 @@ class MusicViewModel(
         _activeSortOption.value = option
         if (persistAsDefault) {
             viewModelScope.launch { repository.setDefaultSort(option) }
-            emitMessage("Default sort set to ${option.label}")
+            emitRes(com.example.R.string.msg_default_sort_set, option.label)
         }
     }
 
@@ -330,7 +339,7 @@ class MusicViewModel(
     // Playback Controls
     fun playSongList(songs: List<Song>, startIndex: Int, sourceLabel: String, shuffle: Boolean? = null) {
         if (songs.isEmpty()) {
-            emitMessage("No playable tracks in this list.")
+            emitRes(com.example.R.string.msg_no_playable_tracks)
             return
         }
         playerController.playSongs(songs, startIndex, sourceLabel, shuffle)
@@ -338,7 +347,7 @@ class MusicViewModel(
 
     fun shuffleAndPlay(songs: List<Song>, sourceLabel: String) {
         if (songs.isEmpty()) {
-            emitMessage("No playable tracks to shuffle.")
+            emitRes(com.example.R.string.msg_no_playable_shuffle)
             return
         }
         val randomStart = songs.indices.random()
@@ -346,6 +355,12 @@ class MusicViewModel(
     }
 
     fun togglePlayPause() = playerController.togglePlayPause()
+
+    fun pausePlaybackIfPlaying() {
+        if (playbackState.value.isPlaying) {
+            playerController.togglePlayPause()
+        }
+    }
 
     fun seekTo(positionMs: Long) = playerController.seekTo(positionMs)
 
@@ -359,12 +374,12 @@ class MusicViewModel(
 
     fun playNext(song: Song) {
         playerController.playNext(song)
-        emitMessage("\"${song.title}\" will play next")
+        emitRes(com.example.R.string.msg_play_next_added, song.title)
     }
 
     fun addToQueue(song: Song) {
         playerController.addToQueue(song)
-        emitMessage("Added \"${song.title}\" to queue")
+        emitRes(com.example.R.string.msg_added_to_queue, song.title)
     }
 
     fun jumpToQueueIndex(index: Int) = playerController.jumpToQueueIndex(index)
@@ -381,9 +396,10 @@ class MusicViewModel(
     fun toggleFavorite(song: Song) {
         viewModelScope.launch {
             val isNowFav = repository.toggleFavorite(song.id)
-            emitMessage(
-                if (isNowFav) "Added \"${song.title}\" to Favorites"
-                else "Removed \"${song.title}\" from Favorites"
+            emitRes(
+                if (isNowFav) com.example.R.string.msg_added_to_favorites
+                else com.example.R.string.msg_removed_from_favorites,
+                song.title
             )
         }
     }
@@ -396,9 +412,9 @@ class MusicViewModel(
                 if (initialSongId != null) {
                     repository.addSongToPlaylist(newId, initialSongId)
                 }
-                emitMessage("Playlist \"${name.trim()}\" created")
+                emitRes(com.example.R.string.msg_playlist_created, name.trim())
             } else {
-                emitMessage("Please enter a valid playlist name")
+                emitRes(com.example.R.string.msg_playlist_invalid_name)
             }
         }
     }
@@ -406,7 +422,7 @@ class MusicViewModel(
     fun renamePlaylist(playlistId: Long, newName: String) {
         viewModelScope.launch {
             if (repository.renamePlaylist(playlistId, newName)) {
-                emitMessage("Playlist renamed to \"${newName.trim()}\"")
+                emitRes(com.example.R.string.msg_playlist_renamed, newName.trim())
             }
         }
     }
@@ -418,14 +434,14 @@ class MusicViewModel(
             if (stack.lastOrNull() == AppDestination.PlaylistDetail(playlistId)) {
                 _backStack.value = stack.dropLast(1)
             }
-            emitMessage("Deleted playlist \"$name\"")
+            emitRes(com.example.R.string.msg_playlist_deleted, name)
         }
     }
 
     fun addSongToPlaylist(playlistId: Long, playlistName: String, song: Song) {
         viewModelScope.launch {
             repository.addSongToPlaylist(playlistId, song.id)
-            emitMessage("Added \"${song.title}\" to $playlistName")
+            emitRes(com.example.R.string.msg_song_added_to_playlist, song.title, playlistName)
         }
     }
 
@@ -433,14 +449,14 @@ class MusicViewModel(
         if (songIds.isEmpty()) return
         viewModelScope.launch {
             repository.addSongsToPlaylist(playlistId, songIds)
-            emitMessage("Added ${songIds.size} track(s) to playlist")
+            emitRes(com.example.R.string.msg_songs_added_to_playlist, songIds.size)
         }
     }
 
     fun removeSongFromPlaylist(playlistId: Long, song: Song) {
         viewModelScope.launch {
             repository.removeSongFromPlaylist(playlistId, song.id)
-            emitMessage("Removed \"${song.title}\" from playlist")
+            emitRes(com.example.R.string.msg_song_removed_from_playlist, song.title)
         }
     }
 
@@ -450,7 +466,7 @@ class MusicViewModel(
         }
     }
 
-    // Settings, Local Profile & History
+    // Settings, Local Profile, App Language & History
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { repository.setThemeMode(mode) }
     }
@@ -463,19 +479,48 @@ class MusicViewModel(
         viewModelScope.launch { repository.setAccentPreset(preset) }
     }
 
+    fun setAppLanguage(languageTag: String) {
+        val normalized = com.example.localization.LanguageManager.normalizeLanguageTag(languageTag)
+        viewModelScope.launch {
+            repository.setAppLanguageTag(normalized)
+            val matched = com.example.localization.LanguageManager.findLanguage(normalized)
+            if (matched != null) {
+                emitRes(com.example.R.string.language_updated_toast, matched.nativeName)
+            } else {
+                emitRes(com.example.R.string.language_updated_system_toast)
+            }
+        }
+    }
+
     fun updateListenerName(name: String) {
         viewModelScope.launch {
             repository.setListenerName(name)
-            emitMessage("Profile name updated")
+            emitRes(com.example.R.string.msg_profile_name_updated)
+        }
+    }
+
+    fun updateProfilePhoto(photoPath: String) {
+        viewModelScope.launch {
+            repository.setProfilePhotoPath(photoPath)
+            emitRes(com.example.R.string.msg_profile_photo_saved)
+        }
+    }
+
+    fun removeProfilePhoto(onDeleteFile: (String?) -> Unit) {
+        viewModelScope.launch {
+            val existing = preferences.value.profilePhotoPath
+            onDeleteFile(existing)
+            repository.setProfilePhotoPath(null)
+            emitRes(com.example.R.string.msg_profile_photo_removed)
         }
     }
 
     fun setAutoScanOnLaunch(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAutoScanOnLaunch(enabled)
-            emitMessage(
-                if (enabled) "Auto-refresh on library changes enabled"
-                else "Auto-refresh paused — use Rescan anytime"
+            emitRes(
+                if (enabled) com.example.R.string.msg_auto_refresh_enabled
+                else com.example.R.string.msg_auto_refresh_paused
             )
         }
     }
@@ -483,12 +528,20 @@ class MusicViewModel(
     fun clearPlayHistory() {
         viewModelScope.launch {
             repository.clearPlayHistory()
-            emitMessage("Playback history cleared")
+            emitRes(com.example.R.string.msg_history_cleared)
         }
     }
 
+    fun showMessage(message: String) {
+        emitMessage(message)
+    }
+
     private fun emitMessage(message: String) {
-        _snackbarMessages.tryEmit(message)
+        _snackbarMessages.tryEmit(com.example.localization.UiText.DynamicString(message))
+    }
+
+    private fun emitRes(@androidx.annotation.StringRes resId: Int, vararg args: Any) {
+        _snackbarMessages.tryEmit(com.example.localization.UiText.StringResource(resId, args.toList()))
     }
 
     class Factory(

@@ -110,3 +110,21 @@ interface PlayHistoryDao {
         upsert(PlayHistoryEntity(songId = songId, playedAt = timestamp, playCount = count))
     }
 }
+
+@Dao
+interface TransferHistoryDao {
+    @Query("SELECT * FROM transfer_history ORDER BY timestampMs DESC LIMIT 200")
+    fun observeAll(): Flow<List<TransferHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: TransferHistoryEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<TransferHistoryEntity>)
+
+    @Query("DELETE FROM transfer_history WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM transfer_history")
+    suspend fun clearAll()
+}

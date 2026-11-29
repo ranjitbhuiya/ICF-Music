@@ -85,7 +85,7 @@ fun PlaylistDetailScreen(
             .statusBarsPadding()
     ) {
         DetailTopBar(
-            title = playlist?.name ?: "Playlist",
+            title = playlist?.name ?: stringResource(R.string.detail_playlist_fallback),
             onBack = onBack,
             actions = {
                 if (playlist != null) {
@@ -127,16 +127,16 @@ fun PlaylistDetailScreen(
 
         if (playlist == null) {
             EmptyLibraryState(
-                title = "Playlist Not Found",
-                description = "This playlist may have been deleted."
+                title = stringResource(R.string.detail_playlist_not_found),
+                description = stringResource(R.string.detail_playlist_deleted_desc)
             )
             return@Column
         }
 
         if (playlist.songs.isEmpty()) {
             EmptyLibraryState(
-                title = "Empty Playlist",
-                description = "Add local tracks to \"${playlist.name}\" to start listening offline.",
+                title = stringResource(R.string.detail_playlist_empty),
+                description = stringResource(R.string.detail_playlist_empty_desc, playlist.name),
                 actionLabel = stringResource(R.string.action_add_songs),
                 onAction = onAddSongsClick
             )
@@ -151,7 +151,11 @@ fun PlaylistDetailScreen(
                 CollectionHeroHeader(
                     artworkUri = playlist.artworkUri,
                     title = playlist.name,
-                    subtitle = "${playlist.songCount} tracks • ${formatDuration(playlist.totalDurationMs)}",
+                    subtitle = stringResource(
+                        R.string.count_tracks_duration,
+                        playlist.songCount,
+                        formatDuration(playlist.totalDurationMs)
+                    ),
                     onPlayAll = { onPlaySongs(playlist.songs, 0, playlist.name) },
                     onShuffleAll = { onShuffleSongs(playlist.songs, playlist.name) }
                 )
@@ -230,14 +234,14 @@ fun FolderDetailScreen(
             .statusBarsPadding()
     ) {
         DetailTopBar(
-            title = folder?.folderName ?: "Folder",
+            title = folder?.folderName ?: stringResource(R.string.detail_folder_fallback),
             onBack = onBack
         )
 
         if (folder == null || folder.songs.isEmpty()) {
             EmptyLibraryState(
-                title = "Folder Empty",
-                description = "No supported audio files found in this folder."
+                title = stringResource(R.string.detail_folder_empty),
+                description = stringResource(R.string.detail_folder_empty_desc)
             )
             return@Column
         }
@@ -327,12 +331,12 @@ fun ArtistDetailScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        DetailTopBar(title = artist?.name ?: "Artist", onBack = onBack)
+        DetailTopBar(title = artist?.name ?: stringResource(R.string.detail_artist_fallback), onBack = onBack)
 
         if (artist == null || artist.songs.isEmpty()) {
             EmptyLibraryState(
-                title = "No Tracks Found",
-                description = "No local songs available for this artist."
+                title = stringResource(R.string.detail_no_tracks_found),
+                description = stringResource(R.string.detail_no_artist_tracks)
             )
             return@Column
         }
@@ -345,7 +349,7 @@ fun ArtistDetailScreen(
                 CollectionHeroHeader(
                     artworkUri = artist.artworkUri,
                     title = artist.name,
-                    subtitle = "${artist.songCount} songs • ${artist.albumCount} album(s)",
+                    subtitle = stringResource(R.string.count_songs_albums, artist.songCount, artist.albumCount),
                     circularArtwork = true,
                     onPlayAll = { onPlaySongs(artist.songs, 0, artist.name) },
                     onShuffleAll = { onShuffleSongs(artist.songs, artist.name) }
@@ -383,12 +387,12 @@ fun AlbumDetailScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        DetailTopBar(title = album?.name ?: "Album", onBack = onBack)
+        DetailTopBar(title = album?.name ?: stringResource(R.string.detail_album_fallback), onBack = onBack)
 
         if (album == null || album.songs.isEmpty()) {
             EmptyLibraryState(
-                title = "Album Empty",
-                description = "No local tracks available for this album."
+                title = stringResource(R.string.detail_album_empty),
+                description = stringResource(R.string.detail_no_album_tracks)
             )
             return@Column
         }
@@ -401,7 +405,12 @@ fun AlbumDetailScreen(
                 CollectionHeroHeader(
                     artworkUri = album.artworkUri,
                     title = album.name,
-                    subtitle = "${album.artist} • ${album.songCount} tracks • ${formatDuration(album.totalDurationMs)}",
+                    subtitle = stringResource(
+                        R.string.count_album_summary,
+                        album.artist,
+                        album.songCount,
+                        formatDuration(album.totalDurationMs)
+                    ),
                     onPlayAll = { onPlaySongs(album.songs, 0, album.name) },
                     onShuffleAll = { onShuffleSongs(album.songs, album.name) }
                 )
@@ -438,12 +447,12 @@ fun GenreDetailScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        DetailTopBar(title = genre?.name ?: "Genre", onBack = onBack)
+        DetailTopBar(title = genre?.name ?: stringResource(R.string.detail_genre_fallback), onBack = onBack)
 
         if (genre == null || genre.songs.isEmpty()) {
             EmptyLibraryState(
-                title = "No Tracks Found",
-                description = "No local songs available in this genre."
+                title = stringResource(R.string.detail_no_tracks_found),
+                description = stringResource(R.string.detail_no_genre_tracks)
             )
             return@Column
         }
@@ -456,7 +465,7 @@ fun GenreDetailScreen(
                 CollectionHeroHeader(
                     artworkUri = genre.artworkUri,
                     title = genre.name,
-                    subtitle = "${genre.songCount} offline track(s)",
+                    subtitle = stringResource(R.string.count_offline_tracks, genre.songCount),
                     onPlayAll = { onPlaySongs(genre.songs, 0, genre.name) },
                     onShuffleAll = { onShuffleSongs(genre.songs, genre.name) }
                 )
@@ -493,8 +502,9 @@ fun RecentHistoryScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
+        val recentTitle = stringResource(R.string.tab_recently_played)
         DetailTopBar(
-            title = "Recently Played",
+            title = recentTitle,
             onBack = onBack,
             actions = {
                 if (historyItems.isNotEmpty()) {
@@ -502,7 +512,7 @@ fun RecentHistoryScreen(
                         onClick = onClearHistory,
                         modifier = Modifier.testTag("history_clear_button")
                     ) {
-                        Text("Clear", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.action_clear), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -510,8 +520,8 @@ fun RecentHistoryScreen(
 
         if (historyItems.isEmpty()) {
             EmptyLibraryState(
-                title = "No Listening History",
-                description = "Songs you play in ICF Music will appear here so you can jump back in quickly."
+                title = stringResource(R.string.detail_no_history_title),
+                description = stringResource(R.string.detail_no_history_desc)
             )
             return@Column
         }
@@ -526,7 +536,7 @@ fun RecentHistoryScreen(
                     song = item.song,
                     isActive = playbackState.currentSong?.id == item.song.id,
                     isPlaying = playbackState.isPlaying,
-                    onClick = { onPlaySongs(songs, index, "Recently Played") },
+                    onClick = { onPlaySongs(songs, index, recentTitle) },
                     onLongClick = { onOpenSongOptions(item.song) },
                     onMoreClick = { onOpenSongOptions(item.song) }
                 )
@@ -654,7 +664,7 @@ private fun PlayAndShuffleButtonsRow(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Shuffle")
+            Text(stringResource(R.string.action_shuffle))
         }
     }
 }

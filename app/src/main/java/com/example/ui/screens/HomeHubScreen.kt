@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -85,6 +86,8 @@ fun HomeHubScreen(
     onOpenRecentHistory: () -> Unit,
     onOpenFavoritesLibrary: () -> Unit,
     onOpenSongOptions: (Song) -> Unit,
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -97,6 +100,8 @@ fun HomeHubScreen(
         HomeHubTopBar(
             listenerName = listenerName,
             isScanning = isScanning,
+            unreadNotificationsCount = unreadNotificationsCount,
+            onNotificationsClick = onOpenNotifications,
             onSearchClick = onOpenSearch,
             onSortClick = onOpenSort,
             onRescanClick = onRescan
@@ -125,6 +130,11 @@ fun HomeHubScreen(
         }
 
         val continueSong = playbackState.currentSong ?: recentHistory.firstOrNull()?.song
+        val continueSource = stringResource(R.string.home_continue_source)
+        val allLocalSource = stringResource(R.string.home_all_local_music)
+        val recentPlayedLabel = stringResource(R.string.tab_recently_played)
+        val favoritesLabel = stringResource(R.string.tab_favorites)
+        val recentlyAddedLabel = stringResource(R.string.sort_recently_added)
 
         LazyColumn(
             modifier = Modifier
@@ -145,14 +155,14 @@ fun HomeHubScreen(
                             } else {
                                 val recentSongs = recentHistory.map { it.song }.ifEmpty { listOf(continueSong) }
                                 val idx = recentSongs.indexOfFirst { it.id == continueSong.id }.coerceAtLeast(0)
-                                onPlaySongs(recentSongs, idx, "Continue Listening")
+                                onPlaySongs(recentSongs, idx, continueSource)
                             }
                         },
                         onPlayToggleClick = {
                             if (playbackState.currentSong?.id == continueSong.id) {
                                 onTogglePlayPause()
                             } else {
-                                onPlaySongs(allSongs, allSongs.indexOfFirst { it.id == continueSong.id }.coerceAtLeast(0), "Continue Listening")
+                                onPlaySongs(allSongs, allSongs.indexOfFirst { it.id == continueSong.id }.coerceAtLeast(0), continueSource)
                             }
                         }
                     )
@@ -167,17 +177,17 @@ fun HomeHubScreen(
                 ) {
                     item(key = "qa_shuffle") {
                         QuickPillChip(
-                            label = "Shuffle All (${allSongs.size})",
+                            label = stringResource(R.string.home_shuffle_all_count, allSongs.size),
                             icon = Icons.Filled.Shuffle,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = Color.White,
-                            onClick = { onShuffleSongs(allSongs, "All Local Music") },
+                            onClick = { onShuffleSongs(allSongs, allLocalSource) },
                             modifier = Modifier.testTag("home_shuffle_all")
                         )
                     }
                     item(key = "qa_favorites") {
                         QuickPillChip(
-                            label = "Favorites (${favoriteSongs.size})",
+                            label = stringResource(R.string.home_favorites_count, favoriteSongs.size),
                             icon = Icons.Filled.Favorite,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -187,7 +197,7 @@ fun HomeHubScreen(
                     }
                     item(key = "qa_history") {
                         QuickPillChip(
-                            label = "History (${recentHistory.size})",
+                            label = stringResource(R.string.home_history_count, recentHistory.size),
                             icon = Icons.Filled.History,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -202,8 +212,8 @@ fun HomeHubScreen(
             if (recentHistory.isNotEmpty()) {
                 item(key = "sec_recent_played") {
                     HomeSectionHeader(
-                        title = "Recently Played",
-                        actionLabel = "See All",
+                        title = recentPlayedLabel,
+                        actionLabel = stringResource(R.string.action_see_all),
                         onAction = onOpenRecentHistory
                     )
                     val recentSongs = recentHistory.map { it.song }
@@ -215,7 +225,7 @@ fun HomeHubScreen(
                             CompactSquareTrackCard(
                                 song = song,
                                 isActive = playbackState.currentSong?.id == song.id,
-                                onClick = { onPlaySongs(recentSongs, index, "Recently Played") }
+                                onClick = { onPlaySongs(recentSongs, index, recentPlayedLabel) }
                             )
                         }
                     }
@@ -227,17 +237,20 @@ fun HomeHubScreen(
             if (recommendedMixes.isNotEmpty()) {
                 item(key = "sec_local_mixes") {
                     HomeSectionHeader(
-                        title = "Recommended Local Mixes",
-                        subtitle = "Built offline from your device library"
+                        title = stringResource(R.string.home_recommended_mixes),
+                        subtitle = stringResource(R.string.home_recommended_mixes_sub)
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(recommendedMixes, key = { it.id }) { mix ->
+                            val (mixTitle, mixSubtitle) = localizedMixLabels(mix)
                             LocalMixCard(
-                                mix = mix,
-                                onClick = { onPlaySongs(mix.songs, 0, mix.title) }
+                                title = mixTitle,
+                                subtitle = mixSubtitle,
+                                artworkUri = mix.artworkUri,
+                                onClick = { onPlaySongs(mix.songs, 0, mixTitle) }
                             )
                         }
                     }
@@ -249,9 +262,9 @@ fun HomeHubScreen(
             if (favoriteSongs.isNotEmpty()) {
                 item(key = "sec_favorites") {
                     HomeSectionHeader(
-                        title = "Favorite Songs",
-                        actionLabel = "Play All",
-                        onAction = { onPlaySongs(favoriteSongs, 0, "Favorites") }
+                        title = stringResource(R.string.home_favorite_songs),
+                        actionLabel = stringResource(R.string.action_play_all),
+                        onAction = { onPlaySongs(favoriteSongs, 0, favoritesLabel) }
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -261,7 +274,7 @@ fun HomeHubScreen(
                             CompactSquareTrackCard(
                                 song = song,
                                 isActive = playbackState.currentSong?.id == song.id,
-                                onClick = { onPlaySongs(favoriteSongs, index, "Favorites") }
+                                onClick = { onPlaySongs(favoriteSongs, index, favoritesLabel) }
                             )
                         }
                     }
@@ -273,9 +286,9 @@ fun HomeHubScreen(
             if (recentlyAddedSongs.isNotEmpty()) {
                 item(key = "sec_recently_added") {
                     HomeSectionHeader(
-                        title = "Recently Added",
-                        actionLabel = "Play All",
-                        onAction = { onPlaySongs(recentlyAddedSongs, 0, "Recently Added") }
+                        title = recentlyAddedLabel,
+                        actionLabel = stringResource(R.string.action_play_all),
+                        onAction = { onPlaySongs(recentlyAddedSongs, 0, recentlyAddedLabel) }
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -285,7 +298,7 @@ fun HomeHubScreen(
                             CompactSquareTrackCard(
                                 song = song,
                                 isActive = playbackState.currentSong?.id == song.id,
-                                onClick = { onPlaySongs(recentlyAddedSongs, index, "Recently Added") }
+                                onClick = { onPlaySongs(recentlyAddedSongs, index, recentlyAddedLabel) }
                             )
                         }
                     }
@@ -296,9 +309,9 @@ fun HomeHubScreen(
             // All Local Music Section
             item(key = "sec_all_local_header") {
                 HomeSectionHeader(
-                    title = "All Local Music (${allSongs.size})",
-                    actionLabel = "Play All",
-                    onAction = { onPlaySongs(allSongs, 0, "All Local Music") }
+                    title = stringResource(R.string.home_all_local_music_count, allSongs.size),
+                    actionLabel = stringResource(R.string.action_play_all),
+                    onAction = { onPlaySongs(allSongs, 0, allLocalSource) }
                 )
             }
             itemsIndexed(allSongs, key = { _, song -> "home_all_${song.id}" }) { index, song ->
@@ -306,7 +319,7 @@ fun HomeHubScreen(
                     song = song,
                     isActive = playbackState.currentSong?.id == song.id,
                     isPlaying = playbackState.isPlaying,
-                    onClick = { onPlaySongs(allSongs, index, "All Local Music") },
+                    onClick = { onPlaySongs(allSongs, index, allLocalSource) },
                     onLongClick = { onOpenSongOptions(song) },
                     onMoreClick = { onOpenSongOptions(song) }
                 )
@@ -319,6 +332,8 @@ fun HomeHubScreen(
 private fun HomeHubTopBar(
     listenerName: String,
     isScanning: Boolean,
+    unreadNotificationsCount: Int,
+    onNotificationsClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSortClick: () -> Unit,
     onRescanClick: () -> Unit
@@ -342,7 +357,7 @@ private fun HomeHubTopBar(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Welcome back, $listenerName",
+                    text = stringResource(R.string.home_welcome_back, listenerName),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -352,6 +367,28 @@ private fun HomeHubTopBar(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onNotificationsClick,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("home_notifications_button")
+            ) {
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Icon(
+                        imageVector = Icons.Filled.Notifications,
+                        contentDescription = stringResource(R.string.cd_notifications),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (unreadNotificationsCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                }
+            }
             IconButton(
                 onClick = onSearchClick,
                 modifier = Modifier
@@ -448,7 +485,11 @@ private fun ContinueListeningCard(
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isCurrentlyActive) "CONTINUE LISTENING" else "PICK UP WHERE YOU LEFT OFF",
+                    text = if (isCurrentlyActive) {
+                        stringResource(R.string.home_continue_listening)
+                    } else {
+                        stringResource(R.string.home_pick_up)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -623,8 +664,31 @@ fun CompactSquareTrackCard(
 }
 
 @Composable
+private fun localizedMixLabels(mix: LocalMix): Pair<String, String> {
+    return when (mix.id) {
+        "mix_most_played" -> stringResource(R.string.mix_most_played_title) to
+            stringResource(R.string.mix_most_played_sub, mix.songs.size)
+        "mix_fresh_local" -> stringResource(R.string.mix_fresh_title) to
+            stringResource(R.string.mix_fresh_sub, mix.songs.size)
+        "mix_favorites" -> stringResource(R.string.mix_favorites_title) to
+            stringResource(R.string.mix_favorites_sub, mix.songs.size)
+        "mix_deep_listen" -> stringResource(R.string.mix_extended_title) to
+            stringResource(R.string.mix_extended_sub, mix.songs.size)
+        "mix_top_folder" -> {
+            val folderName = mix.songs.firstOrNull()?.folderName?.takeIf { it.isNotBlank() }
+                ?: mix.title.removeSuffix(" Mix")
+            stringResource(R.string.mix_folder_title, folderName) to
+                stringResource(R.string.mix_folder_sub, mix.songs.size)
+        }
+        else -> mix.title to mix.subtitle
+    }
+}
+
+@Composable
 private fun LocalMixCard(
-    mix: LocalMix,
+    title: String,
+    subtitle: String,
+    artworkUri: android.net.Uri?,
     onClick: () -> Unit
 ) {
     Surface(
@@ -646,8 +710,8 @@ private fun LocalMixCard(
                     .height(106.dp)
             ) {
                 AlbumArtwork(
-                    artworkUri = mix.artworkUri,
-                    contentDescription = mix.title,
+                    artworkUri = artworkUri,
+                    contentDescription = title,
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(12.dp)
                 )
@@ -680,14 +744,14 @@ private fun LocalMixCard(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = mix.title,
+                text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = mix.subtitle,
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

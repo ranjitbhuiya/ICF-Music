@@ -5,7 +5,13 @@ import com.example.data.MusicRepository
 import com.example.data.local.AppPreferencesStore
 import com.example.data.local.IcfMusicDatabase
 import com.example.data.scanner.LocalMusicScanner
+import com.example.notifications.NotificationCloudRepository
+import com.example.notifications.OwnerAuthManager
+import com.example.notifications.PushNotificationHelper
+import com.example.play.PlayContentRepository
 import com.example.playback.MusicPlayerController
+import com.example.profile.CloudUserProfileRepository
+import com.example.profile.LocalProfileStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +33,25 @@ class IcfMusicApplication : Application() {
     lateinit var playerController: MusicPlayerController
         private set
 
+    lateinit var ownerAuthManager: OwnerAuthManager
+        private set
+
+    lateinit var notificationCloudRepository: NotificationCloudRepository
+        private set
+
+    lateinit var playContentRepository: PlayContentRepository
+        private set
+
+    lateinit var localProfileStore: LocalProfileStore
+        private set
+
+    lateinit var cloudUserProfileRepository: CloudUserProfileRepository
+        private set
+
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(com.example.localization.LanguageManager.wrapContext(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         database = IcfMusicDatabase.getInstance(this)
@@ -40,6 +65,17 @@ class IcfMusicApplication : Application() {
             playHistoryDao = database.playHistoryDao(),
             preferencesStore = preferencesStore
         )
+
+        ownerAuthManager = OwnerAuthManager(this)
+        notificationCloudRepository = NotificationCloudRepository(
+            context = this,
+            notificationDao = database.notificationDao(),
+            preferencesStore = preferencesStore
+        )
+        playContentRepository = PlayContentRepository(this)
+        localProfileStore = LocalProfileStore(this)
+        cloudUserProfileRepository = CloudUserProfileRepository(this)
+        PushNotificationHelper.ensureNotificationChannel(this)
 
         playerController = MusicPlayerController(
             context = this,

@@ -1,6 +1,6 @@
 {
   "name": "ICF Music",
-  "description": "Premium 100% offline Android local music player powered by Media3 ExoPlayer and Room",
+  "description": "ICF Music v1.4.0 — Offline Android local music player with Media3 ExoPlayer, Room, Custom Profile Photo, 50 Offline Languages with RTL, Quick Share, and Owner-Controlled Push Notification System",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [33])
 class IcfMusicCoreTest {
 
     private lateinit var database: IcfMusicDatabase
@@ -52,7 +52,7 @@ class IcfMusicCoreTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("ICF Music", context.getString(R.string.app_name))
         assertEquals(
-            listOf("Home", "Explore", "Library", "Downloads", "Profile"),
+            listOf("Home", "Explore", "Library", "Play", "Profile"),
             BottomNavTab.entries.map { it.label }
         )
         assertEquals(7, LibraryCategoryTab.entries.size)

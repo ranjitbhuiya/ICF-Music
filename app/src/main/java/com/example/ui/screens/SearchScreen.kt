@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.annotation.StringRes
 import com.example.R
 import com.example.data.SearchResults
 import com.example.model.AlbumGroup
@@ -54,12 +55,12 @@ import com.example.model.Song
 import com.example.ui.components.AlbumArtwork
 import com.example.ui.components.SongListItem
 
-private enum class SearchScope(val label: String) {
-    ALL("All"),
-    SONGS("Songs"),
-    ARTISTS("Artists"),
-    ALBUMS("Albums"),
-    FOLDERS("Folders")
+private enum class SearchScope(@StringRes val labelRes: Int) {
+    ALL(R.string.search_scope_all),
+    SONGS(R.string.tab_songs),
+    ARTISTS(R.string.tab_artists),
+    ALBUMS(R.string.tab_albums),
+    FOLDERS(R.string.tab_folders)
 }
 
 @Composable
@@ -153,7 +154,7 @@ fun SearchScreen(
                 FilterChip(
                     selected = scope == item,
                     onClick = { scope = item },
-                    label = { Text(item.label) }
+                    label = { Text(stringResource(item.labelRes)) }
                 )
             }
         }
@@ -166,7 +167,7 @@ fun SearchScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Type a song title, artist, album, or folder name to search your offline library instantly.",
+                    text = stringResource(R.string.search_empty_prompt),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -179,12 +180,13 @@ fun SearchScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No matches found for \"$query\".",
+                    text = stringResource(R.string.search_no_matches, query),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         } else {
+            val searchResultsSource = stringResource(R.string.search_results_source)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -193,14 +195,14 @@ fun SearchScreen(
             ) {
                 if ((scope == SearchScope.ALL || scope == SearchScope.SONGS) && results.songs.isNotEmpty()) {
                     item(key = "sec_songs") {
-                        SearchSectionLabel("Songs (${results.songs.size})")
+                        SearchSectionLabel(stringResource(R.string.search_section_songs, results.songs.size))
                     }
                     itemsIndexed(results.songs, key = { _, song -> "s_${song.id}" }) { index, song ->
                         SongListItem(
                             song = song,
                             isActive = playbackState.currentSong?.id == song.id,
                             isPlaying = playbackState.isPlaying,
-                            onClick = { onPlaySongs(results.songs, index, "Search Results") },
+                            onClick = { onPlaySongs(results.songs, index, searchResultsSource) },
                             onLongClick = { onOpenSongOptions(song) },
                             onMoreClick = { onOpenSongOptions(song) }
                         )
@@ -209,7 +211,7 @@ fun SearchScreen(
 
                 if ((scope == SearchScope.ALL || scope == SearchScope.ARTISTS) && results.artists.isNotEmpty()) {
                     item(key = "sec_artists") {
-                        SearchSectionLabel("Artists (${results.artists.size})")
+                        SearchSectionLabel(stringResource(R.string.search_section_artists, results.artists.size))
                     }
                     items(results.artists, key = { "ar_${it.name}" }) { artist ->
                         Row(
@@ -229,7 +231,7 @@ fun SearchScreen(
                             Column {
                                 Text(text = artist.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "${artist.songCount} songs",
+                                    text = stringResource(R.string.count_songs, artist.songCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -240,7 +242,7 @@ fun SearchScreen(
 
                 if ((scope == SearchScope.ALL || scope == SearchScope.ALBUMS) && results.albums.isNotEmpty()) {
                     item(key = "sec_albums") {
-                        SearchSectionLabel("Albums (${results.albums.size})")
+                        SearchSectionLabel(stringResource(R.string.search_section_albums, results.albums.size))
                     }
                     items(results.albums, key = { "al_${it.albumId}_${it.name}" }) { album ->
                         Row(
@@ -260,7 +262,7 @@ fun SearchScreen(
                             Column {
                                 Text(text = album.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "${album.artist} • ${album.songCount} tracks",
+                                    text = stringResource(R.string.count_artist_tracks, album.artist, album.songCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -271,7 +273,7 @@ fun SearchScreen(
 
                 if ((scope == SearchScope.ALL || scope == SearchScope.FOLDERS) && results.folders.isNotEmpty()) {
                     item(key = "sec_folders") {
-                        SearchSectionLabel("Folders (${results.folders.size})")
+                        SearchSectionLabel(stringResource(R.string.search_section_folders, results.folders.size))
                     }
                     items(results.folders, key = { "f_${it.folderPath}" }) { folder ->
                         Row(
@@ -298,7 +300,7 @@ fun SearchScreen(
                             Column {
                                 Text(text = folder.folderName, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "${folder.songCount} tracks • ${folder.folderPath}",
+                                    text = stringResource(R.string.count_tracks_path, folder.songCount, folder.folderPath),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

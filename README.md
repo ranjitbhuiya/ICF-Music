@@ -1,26 +1,18 @@
-# ICF Music — Offline Local Android Music Player
+# ICF Music — Offline Local Android Music Player (v1.1.1)
 
-**ICF Music** (`com.icfmusic.player`) is a 100% offline native Android music player built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX Media3 ExoPlayer & MediaSessionService**, **Room Database**, and **Jetpack DataStore**.
+**ICF Music** (`com.icfmusic.player`, **Version 1.1.1**, `versionCode = 3`) is an offline native Android music player built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX Media3 ExoPlayer & MediaSessionService**, **Room Database**, **Jetpack DataStore**, and **ICF Music Quick Share** (powered by Google Play Services **Nearby Connections API**).
 
-## Key Features
+## Release Highlights — v1.1.1 (`versionCode = 3`)
 
-- **100% Offline & Private (ICF Music)**: Zero `INTERNET` permission, zero ads, zero login, zero cloud uploads. Works completely in Airplane Mode with pure local device playback.
-- **5-Tab Bottom Navigation & Docked Mini-Player**: Fixed 5-tab navigation (**Home**, **Explore**, **Library**, **Downloads**, **Profile**) with a purple active pill indicator, always-visible labels, Android gesture-bar inset safety, and a dark purple-obsidian persistent mini-player docked directly above the bar with top-border progress, artwork, Play/Pause, and Next controls.
-- **Automatic Local Music Scanner**: Uses Android `MediaStore` (including Genre metadata on Android 11+) + live `ContentObserver` auto-refresh with deduplication. Supports `MP3`, `M4A`, `AAC`, `WAV`, `FLAC`, `OGG`, `OPUS`, and `WMA` (when supported by device codecs).
-- **Unified Dark Purple & Lavender Theme**: Pure black OLED canvas, deep purple surfaces, luminous lavender highlights, plus Dark Mode toggle and selectable accent presets (Royal Purple, Electric Blue, Cyan Pulse, Emerald Wave) and local bundled typography (`Outfit`, `Plus Jakarta Sans`, `JetBrains Mono`).
-- **Full-Screen Music Player**: Large album artwork with graceful default ICF Music artwork fallback, seekbar, shuffle, repeat (Off / All / One), volume slider synced with `STREAM_MUSIC`, Play Next, Add to Queue, and interactive queue reordering.
-- **Background Playback & Media Controls**: Powered by `MediaSessionService` foreground playback service (`foregroundServiceType="mediaPlayback"`), Android MediaStyle notifications, lock screen controls, Bluetooth & wired headphone controls, audio focus, and becoming-noisy auto-pause.
-- **Playlists, Favorites & Local Profile**: Room-backed custom playlists (create, rename, delete, multi-add songs, reorder, remove), permanent Favorites, Recently Played history, offline Downloads folder browsing, and editable local Profile & Settings.
-
-## Architecture
-
-- **MVVM + Repository Pattern**
-  - `data/scanner/LocalMusicScanner.kt`: MediaStore audio scanner + auto-refresh observer
-  - `data/local/`: Room `IcfMusicDatabase` (`FavoriteDao`, `PlaylistDao`, `PlayHistoryDao`) & `AppPreferencesStore` (DataStore)
-  - `data/MusicRepository.kt`: Library coordination, sorting, grouping, and instant search
-  - `playback/IcfMusicPlaybackService.kt` & `playback/MusicPlayerController.kt`: Media3 ExoPlayer & MediaSessionService background playback engine
-  - `viewmodel/MusicViewModel.kt`: Unidirectional `StateFlow` UI state management
-  - `ui/`: Modular Jetpack Compose Material 3 screens, components, and themes
+- **Custom Profile Photo (DP)**: Tap the circular avatar on the Profile screen to view, upload from Gallery (via zero-permission Android Photo Picker supporting JPG, JPEG, PNG, WebP), capture with the native camera (requesting `CAMERA` permission only when needed), crop and reposition inside a circular frame, save privately inside app-private storage, or remove to restore the default initial avatar—100% offline with DataStore persistence across app restarts.
+- **ICF Music Quick Share**: Direct encrypted device-to-device file sharing launched from the clickable **ICF Music • OFFLINE v1.1.1** card on the Profile screen.
+  - Supports **Music / Audio**, **Photos**, **Videos**, **Documents**, and **Other Files** via Android Photo Picker and Storage Access Framework (zero broad storage permissions).
+  - Uses Google Play Services **Nearby Connections API** (`play-services-nearby`, `P2P_POINT_TO_POINT`) with offline QR session card, 4-digit PIN verification, and explicit receiver approval before any file is saved.
+  - Protects against accidental overwriting with **Keep Both / Replace / Skip** choices for duplicate filenames.
+  - Organizes received files into `Internal Storage/Download/ICF Music/` (`Music`, `Photos`, `Videos`, `Documents`, `Other Files`), refreshes the local ICF Music library when new songs arrive, and logs transfers in local Room **Transfer History**.
+- **100% Offline & Private**: Zero `INTERNET` permission, zero ads, zero login, zero cloud servers, and zero Firebase.
+- **5-Tab Bottom Navigation & Docked Mini-Player**: Fixed 5-tab navigation (**Home**, **Explore**, **Library**, **Downloads**, **Profile**) with a dark purple persistent mini-player directly above the navigation bar.
+- **Automatic Local Music Scanner & Media3 Playback**: Scans `MP3`, `M4A`, `AAC`, `WAV`, `FLAC`, `OGG`, `OPUS`, and `WMA` via Android `MediaStore` with foreground `MediaSessionService` background playback, lock screen & Bluetooth controls, playlists, favorites, and play history.
 
 ## Building the Debug APK
 
@@ -28,7 +20,6 @@
 gradle :app:assembleDebug
 ```
 
-Output debug APK path:
-```
-app/build/outputs/apk/debug/app-debug.apk
-```
+Output debug APK paths:
+- `app/build/outputs/apk/debug/app-debug.apk`
+- `app/src/ICFMusic-debug.apk`

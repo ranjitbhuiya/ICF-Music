@@ -177,6 +177,10 @@ class MusicRepository(
 
     suspend fun setListenerName(name: String) = preferencesStore.setListenerName(name)
 
+    suspend fun setProfilePhotoPath(path: String?) = preferencesStore.setProfilePhotoPath(path)
+
+    suspend fun setAppLanguageTag(languageTag: String) = preferencesStore.setAppLanguageTag(languageTag)
+
     suspend fun setAutoScanOnLaunch(enabled: Boolean) = preferencesStore.setAutoScanOnLaunch(enabled)
 
     suspend fun savePlaybackState(

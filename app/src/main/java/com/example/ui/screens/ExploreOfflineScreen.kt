@@ -95,12 +95,12 @@ fun ExploreOfflineScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Explore",
+                    text = stringResource(R.string.nav_explore),
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "100% Offline local discovery on your device",
+                    text = stringResource(R.string.explore_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -131,8 +131,8 @@ fun ExploreOfflineScreen(
 
         if (recentlyAddedSongs.isEmpty() && artists.isEmpty() && albums.isEmpty() && folders.isEmpty()) {
             EmptyLibraryState(
-                title = "Nothing to Explore Yet",
-                description = "Add local audio files to your phone storage and tap Rescan Music to discover artists, albums, folders, and genres offline.",
+                title = stringResource(R.string.explore_empty_title),
+                description = stringResource(R.string.explore_empty_desc),
                 actionLabel = stringResource(R.string.action_rescan_music),
                 isScanning = isScanning,
                 onAction = onRescan,
@@ -140,6 +140,8 @@ fun ExploreOfflineScreen(
             )
             return@Column
         }
+
+        val recentlyAddedSource = stringResource(R.string.sort_recently_added)
 
         LazyColumn(
             modifier = Modifier
@@ -150,8 +152,12 @@ fun ExploreOfflineScreen(
             // Browse by Genre (when ID3 / MediaStore metadata is available)
             item(key = "explore_genres") {
                 HomeSectionHeader(
-                    title = "Browse by Genre",
-                    subtitle = if (genres.isNotEmpty()) "${genres.size} local genres detected" else "Automatically reads genre tags from local tracks"
+                    title = stringResource(R.string.explore_browse_genre),
+                    subtitle = if (genres.isNotEmpty()) {
+                        stringResource(R.string.explore_genres_count, genres.size)
+                    } else {
+                        stringResource(R.string.explore_genres_auto)
+                    }
                 )
                 if (genres.isEmpty()) {
                     Surface(
@@ -172,7 +178,7 @@ fun ExploreOfflineScreen(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "No embedded genre metadata found in your current audio files. Browse by Folders, Artists, and Albums below.",
+                                text = stringResource(R.string.explore_no_genre_meta),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -226,7 +232,7 @@ fun ExploreOfflineScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${genre.songCount} track(s)",
+                                        text = stringResource(R.string.count_tracks_paren, genre.songCount),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White.copy(alpha = 0.8f)
                                     )
@@ -242,8 +248,8 @@ fun ExploreOfflineScreen(
             if (folders.isNotEmpty()) {
                 item(key = "explore_folders") {
                     HomeSectionHeader(
-                        title = "Discover Local Folders",
-                        subtitle = "${folders.size} audio folders on this device"
+                        title = stringResource(R.string.explore_discover_folders),
+                        subtitle = stringResource(R.string.explore_folders_count, folders.size)
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -284,7 +290,7 @@ fun ExploreOfflineScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${folder.songCount} songs",
+                                            text = stringResource(R.string.count_songs, folder.songCount),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -301,8 +307,8 @@ fun ExploreOfflineScreen(
             if (artists.isNotEmpty()) {
                 item(key = "explore_artists") {
                     HomeSectionHeader(
-                        title = "Explore Artists",
-                        subtitle = "${artists.size} local artists"
+                        title = stringResource(R.string.explore_artists),
+                        subtitle = stringResource(R.string.explore_artists_count, artists.size)
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -332,7 +338,7 @@ fun ExploreOfflineScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${artist.songCount} songs",
+                                    text = stringResource(R.string.count_songs, artist.songCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
@@ -348,8 +354,8 @@ fun ExploreOfflineScreen(
             if (albums.isNotEmpty()) {
                 item(key = "explore_albums") {
                     HomeSectionHeader(
-                        title = "Explore Albums",
-                        subtitle = "${albums.size} albums on device"
+                        title = stringResource(R.string.explore_albums),
+                        subtitle = stringResource(R.string.explore_albums_count, albums.size)
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -419,9 +425,9 @@ fun ExploreOfflineScreen(
             if (recentlyAddedSongs.isNotEmpty()) {
                 item(key = "explore_recent_header") {
                     HomeSectionHeader(
-                        title = "Recently Added Music",
-                        actionLabel = "Play All",
-                        onAction = { onPlaySongs(recentlyAddedSongs, 0, "Recently Added") }
+                        title = stringResource(R.string.explore_recently_added_music),
+                        actionLabel = stringResource(R.string.action_play_all),
+                        onAction = { onPlaySongs(recentlyAddedSongs, 0, recentlyAddedSource) }
                     )
                 }
                 itemsIndexed(recentlyAddedSongs.take(15), key = { _, song -> "exp_ra_${song.id}" }) { index, song ->
@@ -429,7 +435,7 @@ fun ExploreOfflineScreen(
                         song = song,
                         isActive = playbackState.currentSong?.id == song.id,
                         isPlaying = playbackState.isPlaying,
-                        onClick = { onPlaySongs(recentlyAddedSongs, index, "Recently Added") },
+                        onClick = { onPlaySongs(recentlyAddedSongs, index, recentlyAddedSource) },
                         onLongClick = { onOpenSongOptions(song) },
                         onMoreClick = { onOpenSongOptions(song) }
                     )
