@@ -26,16 +26,18 @@ class QuickShareNotificationHelper(private val context: Context) {
     }
 
     private fun ensureChannel() {
-        val localized = com.example.localization.LanguageManager.wrapContext(context)
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            localized.getString(R.string.notification_channel_quick_share),
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = localized.getString(R.string.notification_channel_quick_share_desc)
+        runCatching {
+            val localized = com.example.localization.LanguageManager.wrapContext(context)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                localized.getString(R.string.notification_channel_quick_share),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = localized.getString(R.string.notification_channel_quick_share_desc)
+            }
+            manager.createNotificationChannel(channel)
         }
-        manager.createNotificationChannel(channel)
     }
 
     fun notifyTransferComplete(
@@ -75,7 +77,7 @@ class QuickShareNotificationHelper(private val context: Context) {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_icf_music_brand)
+            .setSmallIcon(R.drawable.ic_stat_icf_music)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

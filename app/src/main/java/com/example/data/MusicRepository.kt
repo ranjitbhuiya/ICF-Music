@@ -74,7 +74,8 @@ class MusicRepository(
                 name = playlist.name,
                 createdAt = playlist.createdAt,
                 updatedAt = playlist.updatedAt,
-                songs = orderedSongs
+                songs = orderedSongs,
+                customArtworkPath = playlist.customArtworkPath
             )
         }
     }
@@ -122,10 +123,12 @@ class MusicRepository(
         }
     }
 
-    suspend fun createPlaylist(name: String): Long? {
+    suspend fun createPlaylist(name: String, customArtworkPath: String? = null): Long? {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return null
-        return playlistDao.insertPlaylist(PlaylistEntity(name = trimmed))
+        return playlistDao.insertPlaylist(
+            PlaylistEntity(name = trimmed, customArtworkPath = customArtworkPath)
+        )
     }
 
     suspend fun renamePlaylist(playlistId: Long, newName: String): Boolean {
@@ -135,8 +138,16 @@ class MusicRepository(
         return true
     }
 
-    suspend fun deletePlaylist(playlistId: Long) {
+    suspend fun updatePlaylistArtwork(playlistId: Long, artworkPath: String?): String? {
+        val previousPath = playlistDao.getPlaylistById(playlistId)?.customArtworkPath
+        playlistDao.updatePlaylistArtwork(playlistId, artworkPath)
+        return previousPath
+    }
+
+    suspend fun deletePlaylist(playlistId: Long): String? {
+        val previousPath = playlistDao.getPlaylistById(playlistId)?.customArtworkPath
         playlistDao.deletePlaylist(playlistId)
+        return previousPath
     }
 
     suspend fun addSongToPlaylist(playlistId: Long, songId: Long) {
@@ -221,6 +232,34 @@ class MusicRepository(
                         .thenBy { it.title.lowercase(Locale.US) }
                 )
             }
+        }
+
+        fun filterAndSortSongs(
+            songs: List<Song>,
+            query: String,
+            sortOption: SortOption,
+            historyTimestamps: Map<Long, Long> = emptyMap(),
+            favoriteIds: Set<Long> = emptySet(),
+            favoritesOnly: Boolean = false,
+            downloadsOnly: Boolean = false,
+            longTracksOnly: Boolean = false,
+            folderPathFilter: String? = null
+        ): List<Song> {
+            val trimmedQuery = query.trim().lowercase(Locale.US)
+            val filtered = songs.filter { song ->
+                val matchesFav = !favoritesOnly || song.id in favoriteIds
+                val matchesDownloads = !downloadsOnly || song.isInDownloadsFolder
+                val matchesLong = !longTracksOnly || song.durationMs >= 180_000L
+                val matchesFolder = folderPathFilter.isNullOrBlank() || song.folderPath == folderPathFilter
+                val matchesQuery = trimmedQuery.isBlank() ||
+                    song.title.lowercase(Locale.US).contains(trimmedQuery) ||
+                    song.artist.lowercase(Locale.US).contains(trimmedQuery) ||
+                    song.album.lowercase(Locale.US).contains(trimmedQuery) ||
+                    song.folderName.lowercase(Locale.US).contains(trimmedQuery) ||
+                    song.genre.lowercase(Locale.US).contains(trimmedQuery)
+                matchesFav && matchesDownloads && matchesLong && matchesFolder && matchesQuery
+            }
+            return sortSongs(filtered, sortOption, historyTimestamps)
         }
 
         fun groupByAlbums(songs: List<Song>): List<AlbumGroup> {

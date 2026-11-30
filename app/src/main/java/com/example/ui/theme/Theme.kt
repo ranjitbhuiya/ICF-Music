@@ -9,7 +9,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -135,6 +135,12 @@ private data class Quad(
     val fourth: Color
 )
 
+private tailrec fun android.content.Context.findActivityOrNull(): Activity? = when (this) {
+    is Activity -> this
+    is android.content.ContextWrapper -> baseContext?.findActivityOrNull()
+    else -> null
+}
+
 @Composable
 fun IcfMusicTheme(
     themeMode: AppThemeMode = AppThemeMode.OBSIDIAN_BLACK,
@@ -146,12 +152,14 @@ fun IcfMusicTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                val insetsController = WindowCompat.getInsetsController(window, view)
-                insetsController.isAppearanceLightStatusBars = !isDark
-                insetsController.isAppearanceLightNavigationBars = !isDark
+        LaunchedEffect(view, isDark) {
+            runCatching {
+                val window = view.context.findActivityOrNull()?.window
+                if (window != null) {
+                    val insetsController = WindowCompat.getInsetsController(window, view)
+                    insetsController.isAppearanceLightStatusBars = !isDark
+                    insetsController.isAppearanceLightNavigationBars = !isDark
+                }
             }
         }
     }

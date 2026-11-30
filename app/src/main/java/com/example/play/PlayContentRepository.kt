@@ -48,10 +48,12 @@ class PlayContentRepository(private val context: Context) {
                 }
                 val items = snapshot?.documents
                     ?.mapNotNull { doc ->
-                        doc.toObject(
-                            CloudPlayContent::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )?.toUiModel()
+                        runCatching {
+                            doc.toObject(
+                                CloudPlayContent::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )?.toUiModel()
+                        }.getOrNull()
                     }
                     ?.filter { it.published }
                     ?.sortedByDescending { it.sortTimestampMs }
@@ -86,10 +88,12 @@ class PlayContentRepository(private val context: Context) {
                 }
                 val items = snapshot?.documents
                     ?.mapNotNull { doc ->
-                        doc.toObject(
-                            CloudPlayContent::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )?.toUiModel()
+                        runCatching {
+                            doc.toObject(
+                                CloudPlayContent::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )?.toUiModel()
+                        }.getOrNull()
                     }
                     ?.sortedByDescending { maxOf(it.publishedAtMs, it.createdAtMs) }
                     .orEmpty()

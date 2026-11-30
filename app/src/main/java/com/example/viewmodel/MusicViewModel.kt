@@ -47,8 +47,10 @@ sealed interface AppDestination {
     data object OwnerAdminPanel : AppDestination
     data class PlayContentDetail(val contentId: String) : AppDestination
     data object OwnerContentDashboard : AppDestination
-    data class ProfileEditor(val isGoogleProfile: Boolean = false) : AppDestination
     data class PlaylistDetail(val playlistId: Long) : AppDestination
+    data object MySongs : AppDestination
+    data object MyFavorites : AppDestination
+    data object MyPlaylists : AppDestination
     data class FolderDetail(val folderPath: String) : AppDestination
     data class ArtistDetail(val artistName: String) : AppDestination
     data class AlbumDetail(val albumId: Long, val albumName: String) : AppDestination
@@ -84,6 +86,10 @@ class MusicViewModel(
         .map { it.lastOrNull() ?: AppDestination.RootTabs }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppDestination.RootTabs)
 
+    val backStackDepth: StateFlow<Int> = _backStack
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+
     private val _isFullPlayerOpen = MutableStateFlow(false)
     val isFullPlayerOpen: StateFlow<Boolean> = _isFullPlayerOpen.asStateFlow()
 
@@ -109,14 +115,14 @@ class MusicViewModel(
         initialValue = emptySet()
     )
 
-    private val historyMap: StateFlow<Map<Long, Long>> = repository.playHistoryEntities
+    val historyTimestamps: StateFlow<Map<Long, Long>> = repository.playHistoryEntities
         .map { list -> list.associate { it.songId to it.playedAt } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val sortedSongs: StateFlow<List<Song>> = combine(
         repository.allSongs,
         _activeSortOption,
-        historyMap
+        historyTimestamps
     ) { songs, sortOption, history ->
         MusicRepository.sortSongs(songs, sortOption, history)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -427,14 +433,36 @@ class MusicViewModel(
         }
     }
 
-    fun deletePlaylist(playlistId: Long, name: String) {
+    fun deletePlaylist(
+        playlistId: Long,
+        name: String,
+        onCleanupArtwork: (String?) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            repository.deletePlaylist(playlistId)
+            val previousArtwork = repository.deletePlaylist(playlistId)
+            onCleanupArtwork(previousArtwork)
             val stack = _backStack.value
             if (stack.lastOrNull() == AppDestination.PlaylistDetail(playlistId)) {
                 _backStack.value = stack.dropLast(1)
             }
             emitRes(com.example.R.string.msg_playlist_deleted, name)
+        }
+    }
+
+    fun updatePlaylistArtwork(
+        playlistId: Long,
+        newArtworkPath: String?,
+        onCleanupOldArtwork: (String?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val oldPath = repository.updatePlaylistArtwork(playlistId, newArtworkPath)
+            if (!oldPath.isNullOrBlank() && oldPath != newArtworkPath) {
+                onCleanupOldArtwork(oldPath)
+            }
+            emitRes(
+                if (newArtworkPath.isNullOrBlank()) com.example.R.string.msg_playlist_artwork_removed
+                else com.example.R.string.msg_playlist_artwork_updated
+            )
         }
     }
 

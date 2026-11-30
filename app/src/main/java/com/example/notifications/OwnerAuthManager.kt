@@ -122,8 +122,9 @@ class OwnerAuthManager(private val appContext: Context) {
 
     suspend fun attemptSilentSignIn(activityContext: Context): GoogleSignInOutcome {
         val auth = firebaseAuthOrNull() ?: return GoogleSignInOutcome.Cancelled
-        if (auth.currentUser != null) {
-            return GoogleSignInOutcome.Success(auth.currentUser!!)
+        val existingUser = auth.currentUser
+        if (existingUser != null) {
+            return GoogleSignInOutcome.Success(existingUser)
         }
         val webClientId = runCatching {
             activityContext.getString(R.string.default_web_client_id)

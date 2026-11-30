@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import android.util.Log
 import com.example.data.MusicRepository
 import com.example.data.local.AppPreferencesStore
 import com.example.data.local.IcfMusicDatabase
@@ -10,8 +11,7 @@ import com.example.notifications.OwnerAuthManager
 import com.example.notifications.PushNotificationHelper
 import com.example.play.PlayContentRepository
 import com.example.playback.MusicPlayerController
-import com.example.profile.CloudUserProfileRepository
-import com.example.profile.LocalProfileStore
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +19,11 @@ import kotlinx.coroutines.launch
 
 class IcfMusicApplication : Application() {
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("IcfMusicApplication", "Unhandled background coroutine error", throwable)
+    }
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + appExceptionHandler)
 
     lateinit var database: IcfMusicDatabase
         private set
@@ -42,16 +46,6 @@ class IcfMusicApplication : Application() {
     lateinit var playContentRepository: PlayContentRepository
         private set
 
-    lateinit var localProfileStore: LocalProfileStore
-        private set
-
-    lateinit var cloudUserProfileRepository: CloudUserProfileRepository
-        private set
-
-    override fun attachBaseContext(base: android.content.Context) {
-        super.attachBaseContext(com.example.localization.LanguageManager.wrapContext(base))
-    }
-
     override fun onCreate() {
         super.onCreate()
         database = IcfMusicDatabase.getInstance(this)
@@ -73,24 +67,26 @@ class IcfMusicApplication : Application() {
             preferencesStore = preferencesStore
         )
         playContentRepository = PlayContentRepository(this)
-        localProfileStore = LocalProfileStore(this)
-        cloudUserProfileRepository = CloudUserProfileRepository(this)
-        PushNotificationHelper.ensureNotificationChannel(this)
+        runCatching { PushNotificationHelper.ensureNotificationChannel(this) }
 
         playerController = MusicPlayerController(
             context = this,
             onTrackStarted = { songId ->
-                appScope.launch { repository.recordSongPlayed(songId) }
+                appScope.launch {
+                    runCatching { repository.recordSongPlayed(songId) }
+                }
             },
             onPersistPlaybackState = { songId, positionMs, shuffleEnabled, repeatMode, queueIds ->
                 appScope.launch {
-                    repository.savePlaybackState(
-                        songId = songId,
-                        positionMs = positionMs,
-                        shuffleEnabled = shuffleEnabled,
-                        repeatMode = repeatMode,
-                        queueSongIds = queueIds
-                    )
+                    runCatching {
+                        repository.savePlaybackState(
+                            songId = songId,
+                            positionMs = positionMs,
+                            shuffleEnabled = shuffleEnabled,
+                            repeatMode = repeatMode,
+                            queueSongIds = queueIds
+                        )
+                    }
                 }
             }
         )

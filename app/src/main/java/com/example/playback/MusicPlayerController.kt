@@ -110,11 +110,13 @@ class MusicPlayerController(
 
     fun connect() {
         if (controllerFuture != null) return
-        val sessionToken = SessionToken(
-            context,
-            ComponentName(context, IcfMusicPlaybackService::class.java)
-        )
-        val future = MediaController.Builder(context, sessionToken).buildAsync()
+        val future = runCatching {
+            val sessionToken = SessionToken(
+                context,
+                ComponentName(context, IcfMusicPlaybackService::class.java)
+            )
+            MediaController.Builder(context, sessionToken).buildAsync()
+        }.getOrNull() ?: return
         controllerFuture = future
         future.addListener(
             {
@@ -123,13 +125,19 @@ class MusicPlayerController(
                     mediaController = controller
                     controller.addListener(playerListener)
                     _uiState.update { it.copy(isConnected = true) }
-                    pendingRestoreAction?.invoke()
-                    pendingRestoreAction = null
+                    pendingRestoreAction?.let { action ->
+                        pendingRestoreAction = null
+                        runCatching { action.invoke() }
+                    }
                     syncFromPlayer()
                     if (controller.isPlaying) {
                         startProgressUpdates()
                     }
                 } catch (_: Exception) {
+                    if (controllerFuture === future) {
+                        controllerFuture = null
+                    }
+                    mediaController = null
                     _uiState.update { it.copy(isConnected = false) }
                 }
             },
@@ -293,12 +301,15 @@ class MusicPlayerController(
             playSongs(listOf(song), 0, "Up Next")
             return true
         }
-        val insertIndex = (controller.currentMediaItemIndex + 1).coerceIn(0, currentQueue.size)
-        currentQueue.add(insertIndex, song)
-        controller.addMediaItem(insertIndex, song.toMediaItem())
-        _uiState.update { it.copy(queue = currentQueue.toList()) }
-        persistCurrentState()
-        return true
+        return runCatching {
+            val maxIndex = minOf(currentQueue.size, controller.mediaItemCount)
+            val insertIndex = (controller.currentMediaItemIndex + 1).coerceIn(0, maxIndex)
+            currentQueue.add(insertIndex, song)
+            controller.addMediaItem(insertIndex, song.toMediaItem())
+            _uiState.update { it.copy(queue = currentQueue.toList()) }
+            persistCurrentState()
+            true
+        }.getOrDefault(false)
     }
 
     fun addToQueue(song: Song): Boolean {
@@ -307,43 +318,52 @@ class MusicPlayerController(
             playSongs(listOf(song), 0, "Queue")
             return true
         }
-        currentQueue.add(song)
-        controller.addMediaItem(song.toMediaItem())
-        _uiState.update { it.copy(queue = currentQueue.toList()) }
-        persistCurrentState()
-        return true
+        return runCatching {
+            currentQueue.add(song)
+            controller.addMediaItem(song.toMediaItem())
+            _uiState.update { it.copy(queue = currentQueue.toList()) }
+            persistCurrentState()
+            true
+        }.getOrDefault(false)
     }
 
     fun jumpToQueueIndex(index: Int) {
         val controller = mediaController ?: return
         if (index !in 0 until controller.mediaItemCount) return
-        controller.seekToDefaultPosition(index)
-        controller.prepare()
-        controller.play()
-        syncFromPlayer()
+        runCatching {
+            controller.seekToDefaultPosition(index)
+            controller.prepare()
+            controller.play()
+            syncFromPlayer()
+        }
     }
 
     fun removeFromQueue(index: Int) {
         val controller = mediaController ?: return
         if (index !in currentQueue.indices || index >= controller.mediaItemCount) return
-        currentQueue.removeAt(index)
-        controller.removeMediaItem(index)
-        _uiState.update { it.copy(queue = currentQueue.toList()) }
-        syncFromPlayer()
-        persistCurrentState()
+        runCatching {
+            currentQueue.removeAt(index)
+            controller.removeMediaItem(index)
+            _uiState.update { it.copy(queue = currentQueue.toList()) }
+            syncFromPlayer()
+            persistCurrentState()
+        }
     }
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val controller = mediaController ?: return
-        if (fromIndex !in currentQueue.indices || toIndex !in currentQueue.indices || fromIndex == toIndex) {
+        val maxSize = minOf(currentQueue.size, controller.mediaItemCount)
+        if (fromIndex !in 0 until maxSize || toIndex !in 0 until maxSize || fromIndex == toIndex) {
             return
         }
-        val item = currentQueue.removeAt(fromIndex)
-        currentQueue.add(toIndex, item)
-        controller.moveMediaItem(fromIndex, toIndex)
-        _uiState.update { it.copy(queue = currentQueue.toList()) }
-        syncFromPlayer()
-        persistCurrentState()
+        runCatching {
+            val item = currentQueue.removeAt(fromIndex)
+            currentQueue.add(toIndex, item)
+            controller.moveMediaItem(fromIndex, toIndex)
+            _uiState.update { it.copy(queue = currentQueue.toList()) }
+            syncFromPlayer()
+            persistCurrentState()
+        }
     }
 
     fun clearError() {
@@ -352,23 +372,27 @@ class MusicPlayerController(
 
     fun getMusicVolumeFraction(): Float {
         val am = audioManager ?: return 0.7f
-        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-        return (current.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+        return runCatching {
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            (current.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+        }.getOrDefault(0.7f)
     }
 
     fun setMusicVolumeFraction(fraction: Float) {
         val am = audioManager ?: return
-        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val target = (fraction.coerceIn(0f, 1f) * max).toInt()
-        am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        runCatching {
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val target = (fraction.coerceIn(0f, 1f) * max).toInt()
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }
     }
 
     fun release() {
         stopProgressUpdates()
         persistCurrentState()
-        mediaController?.removeListener(playerListener)
-        controllerFuture?.let { MediaController.releaseFuture(it) }
+        runCatching { mediaController?.removeListener(playerListener) }
+        runCatching { controllerFuture?.let { MediaController.releaseFuture(it) } }
         controllerFuture = null
         mediaController = null
     }
@@ -397,21 +421,23 @@ class MusicPlayerController(
 
     private fun syncFromPlayer() {
         val controller = mediaController ?: return
-        val idx = controller.currentMediaItemIndex
-        val activeSong = currentQueue.getOrNull(idx)
-        val duration = controller.duration.takeIf { it > 0L } ?: activeSong?.durationMs ?: 0L
-        val position = controller.currentPosition.coerceAtLeast(0L)
-        _uiState.update {
-            it.copy(
-                currentSong = activeSong,
-                queue = currentQueue.toList(),
-                currentQueueIndex = if (activeSong != null) idx else -1,
-                isPlaying = controller.isPlaying,
-                positionMs = position,
-                durationMs = duration,
-                shuffleEnabled = controller.shuffleModeEnabled,
-                repeatMode = controller.repeatMode.toDomainRepeatMode()
-            )
+        runCatching {
+            val idx = controller.currentMediaItemIndex
+            val activeSong = currentQueue.getOrNull(idx)
+            val duration = controller.duration.takeIf { it > 0L } ?: activeSong?.durationMs ?: 0L
+            val position = controller.currentPosition.coerceAtLeast(0L)
+            _uiState.update {
+                it.copy(
+                    currentSong = activeSong,
+                    queue = currentQueue.toList(),
+                    currentQueueIndex = if (activeSong != null) idx else -1,
+                    isPlaying = controller.isPlaying,
+                    positionMs = position,
+                    durationMs = duration,
+                    shuffleEnabled = controller.shuffleModeEnabled,
+                    repeatMode = controller.repeatMode.toDomainRepeatMode()
+                )
+            }
         }
     }
 

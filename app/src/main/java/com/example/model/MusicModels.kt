@@ -87,11 +87,23 @@ data class PlaylistWithSongs(
     val name: String,
     val createdAt: Long,
     val updatedAt: Long,
-    val songs: List<Song>
+    val songs: List<Song>,
+    val customArtworkPath: String? = null
 ) {
     val songCount: Int get() = songs.size
     val totalDurationMs: Long get() = songs.sumOf { it.durationMs }
     val artworkUri: Uri? get() = songs.firstOrNull()?.albumArtUri
+    val hasCustomArtwork: Boolean
+        get() {
+            val path = customArtworkPath?.takeIf { it.isNotBlank() } ?: return false
+            return java.io.File(path).let { it.exists() && it.isFile && it.length() > 0L }
+        }
+    val artworkModel: Any?
+        get() {
+            val path = customArtworkPath?.takeIf { it.isNotBlank() }
+            val file = path?.let { java.io.File(it) }
+            return if (file != null && file.exists() && file.isFile && file.length() > 0L) file else artworkUri
+        }
 }
 
 data class RecentHistoryItem(

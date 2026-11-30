@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +34,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
@@ -74,21 +82,50 @@ fun PlaylistDetailScreen(
     onMoveSong: (Long, Int, Int) -> Unit,
     onRemoveSong: (Long, Song) -> Unit,
     onOpenSongOptions: (Song) -> Unit,
+    onPickCustomArtwork: (Long, Uri) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+
+    val artworkPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val currentId = playlist?.id
+        if (uri != null && currentId != null) {
+            onPickCustomArtwork(currentId, uri)
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
+            .testTag("playlist_detail_screen")
     ) {
         DetailTopBar(
             title = playlist?.name ?: stringResource(R.string.detail_playlist_fallback),
             onBack = onBack,
             actions = {
                 if (playlist != null) {
+                    IconButton(
+                        onClick = {
+                            runCatching {
+                                artworkPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("playlist_change_art_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Image,
+                            contentDescription = stringResource(R.string.cd_change_playlist_art),
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                     IconButton(
                         onClick = onAddSongsClick,
                         modifier = Modifier
@@ -149,13 +186,20 @@ fun PlaylistDetailScreen(
         ) {
             item(key = "playlist_hero") {
                 CollectionHeroHeader(
-                    artworkUri = playlist.artworkUri,
+                    artworkUri = playlist.artworkModel,
                     title = playlist.name,
                     subtitle = stringResource(
                         R.string.count_tracks_duration,
                         playlist.songCount,
                         formatDuration(playlist.totalDurationMs)
                     ),
+                    onArtworkClick = {
+                        runCatching {
+                            artworkPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                    },
                     onPlayAll = { onPlaySongs(playlist.songs, 0, playlist.name) },
                     onShuffleAll = { onShuffleSongs(playlist.songs, playlist.name) }
                 )
@@ -588,6 +632,7 @@ private fun CollectionHeroHeader(
     title: String,
     subtitle: String,
     circularArtwork: Boolean = false,
+    onArtworkClick: (() -> Unit)? = null,
     onPlayAll: () -> Unit,
     onShuffleAll: () -> Unit
 ) {
@@ -600,12 +645,37 @@ private fun CollectionHeroHeader(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AlbumArtwork(
-                    artworkUri = artworkUri,
-                    contentDescription = title,
-                    modifier = Modifier.size(84.dp),
-                    shape = if (circularArtwork) CircleShape else RoundedCornerShape(16.dp)
-                )
+                Box(modifier = Modifier.size(84.dp)) {
+                    AlbumArtwork(
+                        artworkUri = artworkUri,
+                        contentDescription = title,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .let { mod ->
+                                if (onArtworkClick != null) mod.clickable(onClick = onArtworkClick) else mod
+                            },
+                        shape = if (circularArtwork) CircleShape else RoundedCornerShape(16.dp)
+                    )
+                    if (onArtworkClick != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .border(2.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape)
+                                .clickable(onClick = onArtworkClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PhotoCamera,
+                                contentDescription = stringResource(R.string.cd_change_playlist_art),
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

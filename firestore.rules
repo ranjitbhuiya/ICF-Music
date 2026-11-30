@@ -234,54 +234,6 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Private User Profile Validation (Google Cloud Accounts & Roles)
-    // -------------------------------------------------------------------------
-    function isValidUserRoleForCaller(role) {
-      return role == 'NORMAL_USER' || (role == 'OWNER' && isAdmin());
-    }
-
-    function hasValidUserProfileFields(data, userId) {
-      return data.keys().hasAll([
-          'uid', 'fullName', 'username', 'email', 'googleAccountId',
-          'photoUrl', 'customPhotoUrl', 'city', 'dobEpochMs',
-          'accountType', 'role', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'uid', 'fullName', 'username', 'email', 'googleAccountId',
-          'photoUrl', 'customPhotoUrl', 'city', 'dobEpochMs',
-          'accountType', 'role', 'createdAt', 'updatedAt'
-        ])
-        && data.uid is string && data.uid == userId
-        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
-        && data.username is string && (
-          data.username.size() == 0 ||
-          (data.username.size() >= 3 && data.username.size() <= 24 && data.username.matches('^[a-zA-Z0-9._]+$'))
-        )
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
-        && data.googleAccountId is string && data.googleAccountId.size() <= 160
-        && isValidOptionalHttpsUrl(data.photoUrl, 1024)
-        && isValidOptionalHttpsUrl(data.customPhotoUrl, 1024)
-        && data.city is string && data.city.size() <= 80
-        && data.dobEpochMs is int && data.dobEpochMs >= -2208988800000 && data.dobEpochMs <= 4102444800000
-        && data.accountType is string && data.accountType == 'GOOGLE'
-        && data.role is string && isValidUserRoleForCaller(data.role)
-        && data.createdAt is timestamp && data.createdAt <= request.time
-        && data.updatedAt is timestamp && data.updatedAt <= request.time;
-    }
-
-    function isValidUserProfileUpdate(data, prev, userId) {
-      return hasValidUserProfileFields(data, userId)
-        && data.uid == prev.uid
-        && data.accountType == prev.accountType
-        && data.createdAt == prev.createdAt
-        && data.diff(prev).affectedKeys().hasOnly([
-          'fullName', 'username', 'email', 'googleAccountId',
-          'photoUrl', 'customPhotoUrl', 'city', 'dobEpochMs',
-          'role', 'updatedAt'
-        ]);
-    }
-
-    // -------------------------------------------------------------------------
     // Collection Rules
     // -------------------------------------------------------------------------
     match /admins/{adminUid} {
@@ -314,16 +266,7 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // Strictly private per-user profile: DOB, email, and city are never readable by other users
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId)
-        && isValidId(userId)
-        && hasValidUserProfileFields(incoming(), userId);
-      allow update: if isOwner(userId)
-        && isValidId(userId)
-        && isValidUserProfileUpdate(incoming(), existing(), userId);
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow read, write: if false;
 
       match /fcmTokens/{tokenId} {
         allow get, list: if isSignedIn() && (isOwner(userId) || isAdmin());

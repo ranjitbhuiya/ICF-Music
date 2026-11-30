@@ -48,7 +48,16 @@ class NearbyQuickShareEngine(
         const val SERVICE_ID = "com.icfmusic.player.QUICK_SHARE"
     }
 
-    private val client: ConnectionsClient by lazy { Nearby.getConnectionsClient(context) }
+    @Volatile
+    private var connectionsClient: ConnectionsClient? = null
+
+    private fun getOrCreateClient(): ConnectionsClient {
+        return connectionsClient ?: synchronized(this) {
+            connectionsClient ?: Nearby.getConnectionsClient(context.applicationContext).also {
+                connectionsClient = it
+            }
+        }
+    }
 
     private val incomingFilePayloads = ConcurrentHashMap<Long, Payload>()
     private val outgoingOpenFds = ConcurrentHashMap<Long, ParcelFileDescriptor>()
@@ -185,7 +194,7 @@ class NearbyQuickShareEngine(
         val options = AdvertisingOptions.Builder()
             .setStrategy(Strategy.P2P_POINT_TO_POINT)
             .build()
-        client.startAdvertising(deviceName, SERVICE_ID, connectionLifecycleCallback, options)
+        getOrCreateClient().startAdvertising(deviceName, SERVICE_ID, connectionLifecycleCallback, options)
             .addOnSuccessListener { onStarted() }
             .addOnFailureListener { e ->
                 onError(e.localizedMessage ?: "Failed to start receiving session. Check Wi-Fi & Bluetooth.")
@@ -193,7 +202,8 @@ class NearbyQuickShareEngine(
     }
 
     fun stopAdvertising() {
-        runCatching { client.stopAdvertising() }
+        val activeClient = connectionsClient ?: return
+        runCatching { activeClient.stopAdvertising() }
     }
 
     fun startDiscovery(
@@ -207,7 +217,7 @@ class NearbyQuickShareEngine(
         val options = DiscoveryOptions.Builder()
             .setStrategy(Strategy.P2P_POINT_TO_POINT)
             .build()
-        client.startDiscovery(SERVICE_ID, discoveryCallback, options)
+        getOrCreateClient().startDiscovery(SERVICE_ID, discoveryCallback, options)
             .addOnSuccessListener { onStarted() }
             .addOnFailureListener { e ->
                 onError(e.localizedMessage ?: "Failed to scan for nearby ICF Music devices. Check Wi-Fi & Bluetooth.")
@@ -215,7 +225,8 @@ class NearbyQuickShareEngine(
     }
 
     fun stopDiscovery() {
-        runCatching { client.stopDiscovery() }
+        val activeClient = connectionsClient ?: return
+        runCatching { activeClient.stopDiscovery() }
     }
 
     fun requestConnection(
@@ -223,21 +234,22 @@ class NearbyQuickShareEngine(
         endpointId: String,
         onError: (String) -> Unit
     ) {
-        client.requestConnection(localDeviceName, endpointId, connectionLifecycleCallback)
+        getOrCreateClient().requestConnection(localDeviceName, endpointId, connectionLifecycleCallback)
             .addOnFailureListener { e ->
                 onError(e.localizedMessage ?: "Unable to request connection with selected device.")
             }
     }
 
     fun acceptConnection(endpointId: String, onError: (String) -> Unit) {
-        client.acceptConnection(endpointId, payloadCallback)
+        getOrCreateClient().acceptConnection(endpointId, payloadCallback)
             .addOnFailureListener { e ->
                 onError(e.localizedMessage ?: "Failed to accept connection.")
             }
     }
 
     fun rejectConnection(endpointId: String) {
-        runCatching { client.rejectConnection(endpointId) }
+        val activeClient = connectionsClient ?: return
+        runCatching { activeClient.rejectConnection(endpointId) }
     }
 
     fun sendControlMessage(
@@ -246,7 +258,7 @@ class NearbyQuickShareEngine(
         onError: (String) -> Unit = {}
     ) {
         val payload = Payload.fromBytes(bytes)
-        client.sendPayload(endpointId, payload)
+        getOrCreateClient().sendPayload(endpointId, payload)
             .addOnFailureListener { e ->
                 onError(e.localizedMessage ?: "Failed to send control message to peer.")
             }
@@ -270,7 +282,7 @@ class NearbyQuickShareEngine(
         payload: Payload,
         onError: (String) -> Unit
     ) {
-        client.sendPayload(endpointId, payload)
+        getOrCreateClient().sendPayload(endpointId, payload)
             .addOnFailureListener { e ->
                 closeOutgoingFd(payload.id)
                 onError(e.localizedMessage ?: "Failed to stream file payload.")
@@ -278,20 +290,26 @@ class NearbyQuickShareEngine(
     }
 
     fun cancelPayload(payloadId: Long) {
-        runCatching { client.cancelPayload(payloadId) }
+        connectionsClient?.let { activeClient ->
+            runCatching { activeClient.cancelPayload(payloadId) }
+        }
         closeOutgoingFd(payloadId)
         incomingFilePayloads.remove(payloadId)?.let(::cleanupIncomingPayload)
     }
 
     fun disconnectFromEndpoint(endpointId: String) {
-        runCatching { client.disconnectFromEndpoint(endpointId) }
+        connectionsClient?.let { activeClient ->
+            runCatching { activeClient.disconnectFromEndpoint(endpointId) }
+        }
         clearTrackedPayloads()
     }
 
     fun stopAll() {
-        runCatching { client.stopDiscovery() }
-        runCatching { client.stopAdvertising() }
-        runCatching { client.stopAllEndpoints() }
+        connectionsClient?.let { activeClient ->
+            runCatching { activeClient.stopDiscovery() }
+            runCatching { activeClient.stopAdvertising() }
+            runCatching { activeClient.stopAllEndpoints() }
+        }
         clearTrackedPayloads()
     }
 

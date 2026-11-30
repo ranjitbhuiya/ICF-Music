@@ -247,6 +247,7 @@ object LanguageManager {
     ) : ContextWrapper(base) {
         override fun getResources(): Resources = localizedConfigContext.resources
         override fun getAssets(): AssetManager = localizedConfigContext.assets
+        override fun getApplicationContext(): Context = baseContext.applicationContext ?: this
     }
 
     private fun createConfigContextInternal(base: Context, languageTag: String?): Context {
@@ -258,14 +259,16 @@ object LanguageManager {
     }
 
     fun createLocalizedContext(base: Context, languageTag: String?): Context {
-        val configContext = createConfigContextInternal(base, languageTag)
-        return LocalizedResourcesContextWrapper(base, configContext)
+        return runCatching {
+            val configContext = createConfigContextInternal(base, languageTag)
+            LocalizedResourcesContextWrapper(base, configContext)
+        }.getOrDefault(base)
     }
 
     fun saveBootstrapLanguageTag(context: Context, languageTag: String) {
         val normalized = normalizeLanguageTag(languageTag)
         runCatching {
-            context.applicationContext
+            (context.applicationContext ?: context)
                 .getSharedPreferences(BOOTSTRAP_PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(BOOTSTRAP_KEY_TAG, normalized)
@@ -282,7 +285,10 @@ object LanguageManager {
 
     fun wrapContext(base: Context): Context {
         val savedTag = readBootstrapLanguageTag(base)
-        return createConfigContextInternal(base, savedTag)
+        if (savedTag.isEmpty()) return base
+        return runCatching {
+            createConfigContextInternal(base, savedTag)
+        }.getOrDefault(base)
     }
 
     fun syncPlatformLocaleManager(context: Context, languageTag: String) {

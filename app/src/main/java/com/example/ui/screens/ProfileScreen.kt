@@ -28,43 +28,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LocationCity
-import androidx.compose.material.icons.filled.Login
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SwitchAccount
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -86,6 +74,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,9 +91,6 @@ import com.example.model.AppPreferences
 import com.example.model.AppThemeMode
 import com.example.model.PlaybackUiState
 import com.example.model.SortOption
-import com.example.profile.ActiveProfileUiState
-import com.example.profile.ProfileAccountMode
-import com.example.profile.ProfileValidators
 import com.example.ui.components.IcfBrandLogo
 import com.example.ui.components.ProfileAvatarWithBadge
 import com.example.ui.components.ProfilePhotoOptionsSheet
@@ -146,14 +135,9 @@ fun ProfileScreen(
     onOpenOwnerAdminPanel: () -> Unit = {},
     onOpenOwnerPlayStudio: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
-    profileState: ActiveProfileUiState = ActiveProfileUiState(),
-    onOpenCreateLocalProfile: () -> Unit = {},
-    onOpenEditProfile: (isGoogleProfile: Boolean) -> Unit = {},
-    onContinueWithGoogle: () -> Unit = {},
-    onSwitchGoogleAccount: () -> Unit = {},
-    onSignOutGoogle: () -> Unit = {},
-    onDeleteLocalProfile: () -> Unit = {},
-    onDeleteCloudAccount: () -> Unit = {},
+    onOpenMySongs: () -> Unit = {},
+    onOpenMyFavorites: () -> Unit = {},
+    onOpenMyPlaylists: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -163,8 +147,6 @@ fun ProfileScreen(
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     var showPhotoMenu by remember { mutableStateOf(false) }
-    var showDeleteLocalDialog by remember { mutableStateOf(false) }
-    var showDeleteCloudDialog by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val selectedLanguage = remember(preferences.appLanguageTag) {
@@ -182,17 +164,9 @@ fun ProfileScreen(
         }
     }
 
-    val effectivePhotoPath = profileState.effectiveLocalPhotoPath ?: preferences.profilePhotoPath
-    val effectiveRemotePhotoUrl = profileState.effectiveRemotePhotoUrl
-    val hasValidLocalPhoto = remember(effectivePhotoPath) {
-        ProfilePhotoStorageManager.isValidExistingPhoto(effectivePhotoPath)
+    val hasValidProfilePhoto = remember(preferences.profilePhotoPath) {
+        ProfilePhotoStorageManager.isValidExistingPhoto(preferences.profilePhotoPath)
     }
-    val hasCustomPhotoToRemove = if (profileState.isGoogleConnected) {
-        hasValidLocalPhoto || !profileState.googleCustomPhotoUrl.isNullOrBlank()
-    } else {
-        hasValidLocalPhoto
-    }
-    val ownerAccessGranted = isVerifiedOwner || profileState.isVerifiedOwner
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -244,7 +218,7 @@ fun ProfileScreen(
         if (granted) {
             launchSystemCamera()
         } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            runCatching { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
         }
     }
 
@@ -275,55 +249,8 @@ fun ProfileScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Session Expired Notice Banner (when Google session expires/revoked)
-            if (profileState.sessionExpiredNotice) {
-                item(key = "session_expired_banner") {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
-                            .testTag("profile_session_expired_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.profile_session_expired_title),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = stringResource(R.string.profile_session_expired_msg),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            TextButton(
-                                onClick = onContinueWithGoogle,
-                                enabled = !profileState.isAuthLoading
-                            ) {
-                                Text(stringResource(R.string.profile_session_signin_again))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Profile Header Card: Two Login Options (NONE) OR Active Local Profile OR Active Google Profile
-            item(key = "profile_identity_card") {
+            // Local Offline Profile Card
+            item(key = "local_profile_card") {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = Color.Transparent,
@@ -344,390 +271,84 @@ fun ProfileScreen(
                             RoundedCornerShape(22.dp)
                         )
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        when (profileState.mode) {
-                            ProfileAccountMode.NONE -> {
-                                // Two-option Profile Setup Card
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(54.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AccountCircle,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(34.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.profile_setup_title),
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.testTag("profile_setup_header")
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = stringResource(R.string.profile_setup_subtitle),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                // Option A: Create Local Profile
-                                OutlinedButton(
-                                    onClick = onOpenCreateLocalProfile,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .testTag("profile_create_local_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.PersonAdd,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.profile_option_local_title),
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-
-                                // Option B: Continue with Google
-                                Button(
-                                    onClick = onContinueWithGoogle,
-                                    enabled = !profileState.isAuthLoading,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .testTag("profile_continue_google_button")
-                                ) {
-                                    if (profileState.isAuthLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color.White
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Filled.Login,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = stringResource(R.string.profile_option_google_title),
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ProfileAvatarWithBadge(
+                                listenerName = preferences.listenerName,
+                                profilePhotoPath = preferences.profilePhotoPath,
+                                onClick = { showPhotoMenu = true }
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = preferences.listenerName,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("profile_listener_name")
+                                )
+                                Text(
+                                    text = stringResource(R.string.profile_offline_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-
-                            ProfileAccountMode.LOCAL -> {
-                                val local = profileState.localProfile
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ProfileAvatarWithBadge(
-                                        listenerName = profileState.effectiveFullName,
-                                        profilePhotoPath = effectivePhotoPath,
-                                        onClick = { showPhotoMenu = true }
-                                    )
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = profileState.effectiveFullName,
-                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.testTag("profile_listener_name")
-                                        )
-                                        if (!local?.username.isNullOrBlank()) {
-                                            Text(
-                                                text = "@${local?.username}",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.testTag("profile_username_label")
-                                            )
-                                        }
-                                        Text(
-                                            text = stringResource(R.string.profile_badge_local),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.testTag("profile_local_offline_badge")
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onOpenEditProfile(false) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("profile_edit_profile_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Edit,
-                                            contentDescription = stringResource(R.string.profile_edit_profile),
-                                            tint = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-
-                                // City & DOB metadata pills
-                                val dobFormatted = ProfileValidators.formatDobDisplay(local?.dobEpochMs ?: 0L)
-                                if (!local?.city.isNullOrBlank() || dobFormatted.isNotBlank()) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (!local?.city.isNullOrBlank()) {
-                                            ProfileMetaChip(
-                                                icon = Icons.Filled.LocationCity,
-                                                text = local?.city.orEmpty()
-                                            )
-                                        }
-                                        if (dobFormatted.isNotBlank()) {
-                                            ProfileMetaChip(
-                                                icon = Icons.Filled.Cake,
-                                                text = dobFormatted
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Option to Connect Google Account anytime
-                                Button(
-                                    onClick = onContinueWithGoogle,
-                                    enabled = !profileState.isAuthLoading,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(46.dp)
-                                        .testTag("profile_continue_google_button")
-                                ) {
-                                    if (profileState.isAuthLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color.White
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Filled.Login,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = stringResource(R.string.profile_connect_google),
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
-
-                            ProfileAccountMode.GOOGLE -> {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ProfileAvatarWithBadge(
-                                        listenerName = profileState.effectiveFullName,
-                                        profilePhotoPath = effectivePhotoPath,
-                                        remotePhotoUrl = effectiveRemotePhotoUrl,
-                                        onClick = { showPhotoMenu = true }
-                                    )
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = profileState.effectiveFullName,
-                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.testTag("profile_listener_name")
-                                        )
-                                        if (!profileState.googleEmail.isNullOrBlank()) {
-                                            Text(
-                                                text = profileState.googleEmail,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.testTag("profile_google_email_label")
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (ownerAccessGranted) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            },
-                                            modifier = Modifier.testTag(
-                                                if (ownerAccessGranted) "profile_owner_badge" else "profile_google_badge"
-                                            )
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                if (ownerAccessGranted) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.VerifiedUser,
-                                                        contentDescription = null,
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                }
-                                                Text(
-                                                    text = if (ownerAccessGranted) {
-                                                        stringResource(R.string.profile_badge_verified_owner)
-                                                    } else {
-                                                        stringResource(R.string.profile_badge_google)
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = if (ownerAccessGranted) {
-                                                        Color.White
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = { onOpenEditProfile(true) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("profile_edit_profile_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Edit,
-                                            contentDescription = stringResource(R.string.profile_edit_profile),
-                                            tint = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-
-                                // Optional username, city & DOB chips
-                                val dobFormatted = ProfileValidators.formatDobDisplay(profileState.googleDobEpochMs)
-                                if (profileState.googleUsername.isNotBlank() ||
-                                    profileState.googleCity.isNotBlank() ||
-                                    dobFormatted.isNotBlank()
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (profileState.googleUsername.isNotBlank()) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.surfaceContainerHigh
-                                            ) {
-                                                Text(
-                                                    text = "@${profileState.googleUsername}",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                        if (profileState.googleCity.isNotBlank()) {
-                                            ProfileMetaChip(
-                                                icon = Icons.Filled.LocationCity,
-                                                text = profileState.googleCity
-                                            )
-                                        }
-                                        if (dobFormatted.isNotBlank()) {
-                                            ProfileMetaChip(
-                                                icon = Icons.Filled.Cake,
-                                                text = dobFormatted
-                                            )
-                                        }
-                                    }
-                                }
+                            IconButton(
+                                onClick = { showEditNameDialog = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("profile_edit_name_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = stringResource(R.string.cd_edit_local_name),
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            ProfileStatPill(value = "$totalSongsCount", label = stringResource(R.string.tab_songs))
-                            ProfileStatPill(value = "$favoritesCount", label = stringResource(R.string.tab_favorites))
-                            ProfileStatPill(value = "$playlistsCount", label = stringResource(R.string.tab_playlists))
-                            ProfileStatPill(value = "$recentHistoryCount", label = stringResource(R.string.profile_stat_played))
-                        }
-                    }
-                }
-            }
-
-            // Account Management Section (when Local or Google Profile is active)
-            if (profileState.mode != ProfileAccountMode.NONE) {
-                item(key = "sec_account_management") {
-                    ProfileSectionCard(title = stringResource(R.string.profile_section_account)) {
-                        ProfileSettingsRow(
-                            icon = Icons.Filled.Edit,
-                            title = stringResource(R.string.profile_edit_profile),
-                            subtitle = if (profileState.isGoogleConnected) {
-                                profileState.googleEmail ?: stringResource(R.string.profile_badge_google)
-                            } else {
-                                stringResource(R.string.profile_badge_local)
-                            },
-                            trailing = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = { onOpenEditProfile(profileState.isGoogleConnected) },
-                            testTag = "profile_manage_edit_row"
-                        )
-                        if (profileState.isGoogleConnected) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            ProfileSettingsRow(
-                                icon = Icons.Filled.SwitchAccount,
-                                title = stringResource(R.string.profile_switch_google),
-                                subtitle = stringResource(R.string.profile_option_google_desc),
-                                onClick = onSwitchGoogleAccount,
-                                testTag = "profile_switch_google_button"
+                            ProfileStatPill(
+                                value = "$totalSongsCount",
+                                label = stringResource(R.string.tab_songs),
+                                contentDescription = stringResource(R.string.profile_stat_songs_cd),
+                                onClick = onOpenMySongs,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_stat_songs")
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            ProfileSettingsRow(
-                                icon = Icons.Filled.Logout,
-                                title = stringResource(R.string.profile_sign_out),
-                                subtitle = profileState.googleEmail.orEmpty(),
-                                onClick = onSignOutGoogle,
-                                testTag = "profile_sign_out_button"
+                            ProfileStatPill(
+                                value = "$favoritesCount",
+                                label = stringResource(R.string.tab_favorites),
+                                contentDescription = stringResource(R.string.profile_stat_favorites_cd),
+                                onClick = onOpenMyFavorites,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_stat_favorites")
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            ProfileSettingsRow(
-                                icon = Icons.Filled.DeleteForever,
-                                title = stringResource(R.string.profile_delete_account),
-                                subtitle = stringResource(R.string.profile_delete_cloud_dialog_title),
-                                onClick = { showDeleteCloudDialog = true },
-                                testTag = "profile_delete_account_button"
+                            ProfileStatPill(
+                                value = "$playlistsCount",
+                                label = stringResource(R.string.tab_playlists),
+                                contentDescription = stringResource(R.string.profile_stat_playlists_cd),
+                                onClick = onOpenMyPlaylists,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_stat_playlists")
                             )
-                        } else {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            ProfileSettingsRow(
-                                icon = Icons.Filled.DeleteForever,
-                                title = stringResource(R.string.profile_delete_local),
-                                subtitle = stringResource(R.string.profile_delete_local_dialog_title),
-                                onClick = { showDeleteLocalDialog = true },
-                                testTag = "profile_delete_local_button"
+                            ProfileStatPill(
+                                value = "$recentHistoryCount",
+                                label = stringResource(R.string.profile_stat_played),
+                                contentDescription = stringResource(R.string.profile_stat_played_cd),
+                                onClick = onOpenRecentHistory,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_stat_played")
                             )
                         }
                     }
@@ -843,7 +464,7 @@ fun ProfileScreen(
                         onClick = onOpenNotifications,
                         testTag = "settings_notifications_button"
                     )
-                    if (ownerAccessGranted) {
+                    if (isVerifiedOwner) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ProfileSettingsRow(
                             icon = Icons.Filled.AdminPanelSettings,
@@ -1368,151 +989,58 @@ fun ProfileScreen(
         )
     }
 
-    if (showDeleteLocalDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteLocalDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = {
-                Text(
-                    text = stringResource(R.string.profile_delete_local_dialog_title),
-                    style = MaterialTheme.typography.titleLarge
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.profile_delete_local_dialog_msg),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteLocalDialog = false
-                        onDeleteLocalProfile()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text(stringResource(R.string.action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteLocalDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
-    }
-
-    if (showDeleteCloudDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteCloudDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = {
-                Text(
-                    text = stringResource(R.string.profile_delete_cloud_dialog_title),
-                    style = MaterialTheme.typography.titleLarge
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.profile_delete_cloud_dialog_msg),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteCloudDialog = false
-                        onDeleteCloudAccount()
-                    },
-                    enabled = !profileState.isDeletingAccount,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text(stringResource(R.string.action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteCloudDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
-    }
-
     if (showPhotoMenu) {
         ProfilePhotoOptionsSheet(
-            hasProfilePhoto = hasCustomPhotoToRemove,
+            hasProfilePhoto = hasValidProfilePhoto,
             onDismiss = { showPhotoMenu = false },
             onViewPhoto = onOpenPhotoViewer,
             onUploadFromGallery = {
-                photoPickerLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
+                runCatching {
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                }
             },
             onTakePhoto = startTakePhotoFlow,
-            onRemovePhoto = onRemoveProfilePhoto,
-            subtitleText = if (profileState.isGoogleConnected) {
-                stringResource(R.string.profile_photo_google_note)
-            } else {
-                stringResource(R.string.profile_photo_offline_note)
-            },
-            removeLabelText = if (profileState.isGoogleConnected) {
-                stringResource(R.string.profile_photo_revert_google)
-            } else {
-                stringResource(R.string.profile_photo_remove)
-            }
+            onRemovePhoto = onRemoveProfilePhoto
         )
     }
 }
 
 @Composable
-private fun ProfileMetaChip(
-    icon: ImageVector,
-    text: String
+private fun ProfileStatPill(
+    value: String,
+    label: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .semantics {
+                this.contentDescription = contentDescription
+                this.role = Role.Button
+            }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProfileStatPill(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold
             ),
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

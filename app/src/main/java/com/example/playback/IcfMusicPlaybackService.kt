@@ -26,13 +26,10 @@ class IcfMusicPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
 
-    override fun attachBaseContext(base: android.content.Context) {
-        super.attachBaseContext(com.example.localization.LanguageManager.wrapContext(base))
-    }
-
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        if (mediaSession != null) return
         createNotificationChannel()
 
         val audioAttributes = AudioAttributes.Builder()
@@ -65,6 +62,9 @@ class IcfMusicPlaybackService : MediaSessionService() {
             .setChannelId(NOTIFICATION_CHANNEL_ID)
             .setChannelName(R.string.notification_channel_playback)
             .build()
+            .apply {
+                setSmallIcon(R.drawable.ic_stat_icf_music)
+            }
         setMediaNotificationProvider(notificationProvider)
     }
 
@@ -73,35 +73,41 @@ class IcfMusicPlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = mediaSession?.player
-        if (player == null || !player.playWhenReady || player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED) {
-            stopSelf()
+        runCatching {
+            val player = mediaSession?.player
+            if (player == null || !player.playWhenReady || player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED) {
+                stopSelf()
+            }
         }
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
-        mediaSession?.run {
-            player.release()
-            release()
-            mediaSession = null
+        runCatching {
+            mediaSession?.run {
+                player.release()
+                release()
+            }
         }
+        mediaSession = null
         super.onDestroy()
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val localized = com.example.localization.LanguageManager.wrapContext(this)
-            val manager = getSystemService(NotificationManager::class.java) ?: return
-            val channel = NotificationChannel(
-                NOTIFICATION_CHANNEL_ID,
-                localized.getString(R.string.notification_channel_playback),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = localized.getString(R.string.notification_channel_playback_desc)
-                setShowBadge(false)
+            runCatching {
+                val localized = com.example.localization.LanguageManager.wrapContext(this)
+                val manager = getSystemService(NotificationManager::class.java) ?: return
+                val channel = NotificationChannel(
+                    NOTIFICATION_CHANNEL_ID,
+                    localized.getString(R.string.notification_channel_playback),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = localized.getString(R.string.notification_channel_playback_desc)
+                    setShowBadge(false)
+                }
+                manager.createNotificationChannel(channel)
             }
-            manager.createNotificationChannel(channel)
         }
     }
 }

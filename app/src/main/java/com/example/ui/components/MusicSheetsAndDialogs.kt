@@ -372,7 +372,7 @@ fun AddToPlaylistBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AlbumArtwork(
-                                artworkUri = playlist.artworkUri,
+                                artworkUri = playlist.artworkModel,
                                 contentDescription = null,
                                 modifier = Modifier.size(44.dp),
                                 shape = RoundedCornerShape(8.dp)

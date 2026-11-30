@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TransferHistoryEntity::class,
         LocalNotificationEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class IcfMusicDatabase : RoomDatabase() {
@@ -75,6 +75,27 @@ abstract class IcfMusicDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val hasCustomArtworkPath = db.query("PRAGMA table_info(`playlists`)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "customArtworkPath") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                if (!hasCustomArtworkPath) {
+                    db.execSQL("ALTER TABLE `playlists` ADD COLUMN `customArtworkPath` TEXT")
+                }
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_playlistId` ON `playlist_songs` (`playlistId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_songId` ON `playlist_songs` (`songId`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: IcfMusicDatabase? = null
 
@@ -85,7 +106,8 @@ abstract class IcfMusicDatabase : RoomDatabase() {
                     IcfMusicDatabase::class.java,
                     "icf_music_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

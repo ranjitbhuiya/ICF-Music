@@ -252,14 +252,18 @@ fun OwnerContentDashboardScreen(
                 onSelectContentType = onSelectContentType,
                 onSelectCategory = onSelectCategory,
                 onPickThumbnail = {
-                    thumbnailPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
+                    runCatching {
+                        thumbnailPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
                 },
                 onPickVideo = {
-                    videoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                    )
+                    runCatching {
+                        videoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                        )
+                    }
                 },
                 onSaveOrPublish = onSaveOrPublish
             )

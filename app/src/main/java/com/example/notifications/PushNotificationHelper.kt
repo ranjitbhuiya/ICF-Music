@@ -22,20 +22,22 @@ object PushNotificationHelper {
 
     fun ensureNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                ?: return
-            val existing = manager.getNotificationChannel(NotificationConstants.ANNOUNCEMENTS_CHANNEL_ID)
-            if (existing == null) {
-                val channel = NotificationChannel(
-                    NotificationConstants.ANNOUNCEMENTS_CHANNEL_ID,
-                    context.getString(R.string.notification_channel_announcements),
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = context.getString(R.string.notification_channel_announcements_desc)
-                    enableVibration(true)
-                    setShowBadge(true)
+            runCatching {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return
+                val existing = manager.getNotificationChannel(NotificationConstants.ANNOUNCEMENTS_CHANNEL_ID)
+                if (existing == null) {
+                    val channel = NotificationChannel(
+                        NotificationConstants.ANNOUNCEMENTS_CHANNEL_ID,
+                        context.getString(R.string.notification_channel_announcements),
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = context.getString(R.string.notification_channel_announcements_desc)
+                        enableVibration(true)
+                        setShowBadge(true)
+                    }
+                    manager.createNotificationChannel(channel)
                 }
-                manager.createNotificationChannel(channel)
             }
         }
     }
@@ -124,9 +126,32 @@ object PushNotificationHelper {
             }
             try {
                 if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                    connection.inputStream.use { stream ->
-                        BitmapFactory.decodeStream(stream)
+                    val bytes = connection.inputStream.use { stream ->
+                        val buffer = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(8192)
+                        var total = 0
+                        val maxBytes = 4 * 1024 * 1024 // 4 MB safety cap
+                        while (true) {
+                            val read = stream.read(chunk)
+                            if (read <= 0) break
+                            total += read
+                            if (total > maxBytes) return@use null
+                            buffer.write(chunk, 0, read)
+                        }
+                        buffer.toByteArray()
+                    } ?: return null
+
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+                    var sampleSize = 1
+                    val maxDim = 1024
+                    while (bounds.outWidth / sampleSize > maxDim || bounds.outHeight / sampleSize > maxDim) {
+                        sampleSize *= 2
                     }
+                    val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
                 } else {
                     null
                 }

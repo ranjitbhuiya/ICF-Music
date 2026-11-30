@@ -36,8 +36,14 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
+    @Query("SELECT * FROM playlists WHERE id = :playlistId LIMIT 1")
+    suspend fun getPlaylistById(playlistId: Long): PlaylistEntity?
+
     @Query("UPDATE playlists SET name = :newName, updatedAt = :updatedAt WHERE id = :playlistId")
     suspend fun renamePlaylist(playlistId: Long, newName: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE playlists SET customArtworkPath = :artworkPath, updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun updatePlaylistArtwork(playlistId: Long, artworkPath: String?, updatedAt: Long = System.currentTimeMillis())
 
     @Query("UPDATE playlists SET updatedAt = :updatedAt WHERE id = :playlistId")
     suspend fun touchPlaylist(playlistId: Long, updatedAt: Long = System.currentTimeMillis())

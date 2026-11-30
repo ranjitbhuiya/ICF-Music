@@ -64,13 +64,15 @@ fun Context.hasRequiredNearbyPermissions(): Boolean {
 }
 
 private fun Context.openQuickShareAppSettings() {
-    val intent = Intent(
-        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.fromParts("package", packageName, null)
-    ).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
     }
-    startActivity(intent)
 }
 
 @Composable
@@ -154,7 +156,7 @@ fun QuickShareHost(
                 (uiState.step == QuickShareStep.DEVICE_CONNECTION && uiState.direction == TransferDirection.RECEIVED)) &&
             !granted
         ) {
-            nearbyPermissionLauncher.launch(requiredNearbyPermissions())
+            runCatching { nearbyPermissionLauncher.launch(requiredNearbyPermissions()) }
         }
     }
 
@@ -185,34 +187,40 @@ fun QuickShareHost(
                     totalSelectedBytes = uiState.totalSelectedBytes,
                     onBack = quickShareViewModel::navigateBackStep,
                     onPickPhotos = {
-                        pickPhotosLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
+                        runCatching {
+                            pickPhotosLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
                     },
                     onPickVideos = {
-                        pickVideosLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                        )
+                        runCatching {
+                            pickVideosLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            )
+                        }
                     },
                     onPickAudioFiles = {
-                        pickAudioLauncher.launch(arrayOf("audio/*"))
+                        runCatching { pickAudioLauncher.launch(arrayOf("audio/*")) }
                     },
                     onPickDocuments = {
-                        pickDocumentsLauncher.launch(
-                            arrayOf(
-                                "application/pdf",
-                                "text/*",
-                                "application/msword",
-                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                "application/vnd.ms-excel",
-                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                "application/vnd.ms-powerpoint",
-                                "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                        runCatching {
+                            pickDocumentsLauncher.launch(
+                                arrayOf(
+                                    "application/pdf",
+                                    "text/*",
+                                    "application/msword",
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                    "application/vnd.ms-excel",
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "application/vnd.ms-powerpoint",
+                                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                )
                             )
-                        )
+                        }
                     },
                     onPickOtherFiles = {
-                        pickOtherFilesLauncher.launch(arrayOf("*/*"))
+                        runCatching { pickOtherFilesLauncher.launch(arrayOf("*/*")) }
                     },
                     onToggleLocalSong = quickShareViewModel::toggleLocalSongSelection,
                     onSelectAllLocalSongs = { quickShareViewModel.selectAllLocalSongs(localSongs) },
@@ -225,7 +233,9 @@ fun QuickShareHost(
                 QuickShareStep.NEARBY_DEVICES -> QuickShareNearbyDevicesScreen(
                     uiState = uiState,
                     onBack = quickShareViewModel::navigateBackStep,
-                    onRequestPermissions = { nearbyPermissionLauncher.launch(requiredNearbyPermissions()) },
+                    onRequestPermissions = {
+                        runCatching { nearbyPermissionLauncher.launch(requiredNearbyPermissions()) }
+                    },
                     onOpenSettings = { context.openQuickShareAppSettings() },
                     onRetryDiscovery = quickShareViewModel::startSenderDiscovery,
                     onConnectPeer = quickShareViewModel::connectToPeer
@@ -235,7 +245,9 @@ fun QuickShareHost(
                     uiState = uiState,
                     qrBitmap = qrBitmap,
                     onBack = quickShareViewModel::navigateBackStep,
-                    onRequestPermissions = { nearbyPermissionLauncher.launch(requiredNearbyPermissions()) },
+                    onRequestPermissions = {
+                        runCatching { nearbyPermissionLauncher.launch(requiredNearbyPermissions()) }
+                    },
                     onOpenSettings = { context.openQuickShareAppSettings() },
                     onRetryAdvertising = quickShareViewModel::startReceiverAdvertising,
                     onAcceptPairing = quickShareViewModel::acceptPairing,

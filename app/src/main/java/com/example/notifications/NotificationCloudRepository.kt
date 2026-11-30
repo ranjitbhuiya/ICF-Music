@@ -130,10 +130,12 @@ class NotificationCloudRepository(
                 }
                 val items = snapshot?.documents
                     ?.mapNotNull { doc ->
-                        doc.toObject(
-                            CloudAnnouncement::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )
+                        runCatching {
+                            doc.toObject(
+                                CloudAnnouncement::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        }.getOrNull()
                     }
                     ?.sortedByDescending { it.createdAt?.time ?: 0L }
                     .orEmpty()
@@ -166,10 +168,12 @@ class NotificationCloudRepository(
                 }
                 val items = snapshot?.documents
                     ?.mapNotNull { doc ->
-                        doc.toObject(
-                            CloudAnnouncement::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )
+                        runCatching {
+                            doc.toObject(
+                                CloudAnnouncement::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        }.getOrNull()
                     }
                     .orEmpty()
                 trySend(items)

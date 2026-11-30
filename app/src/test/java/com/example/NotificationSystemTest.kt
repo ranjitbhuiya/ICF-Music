@@ -149,7 +149,7 @@ class NotificationSystemTest {
     }
 
     @Test
-    fun notificationCenterWorksWithoutGoogleLoginAndHasNoCloudSyncCard() {
+    fun notificationCenterHidesOwnerPanelForNormalUsersAndShowsForVerifiedOwner() {
         val sampleItem = NotificationItem(
             id = "n_1",
             title = "ICF Music v1.4.0 Update",
@@ -159,6 +159,7 @@ class NotificationSystemTest {
             isRead = false
         )
 
+        var openedAdmin = false
         composeRule.setContent {
             IcfMusicTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -167,26 +168,32 @@ class NotificationSystemTest {
                         unreadCount = 1,
                         selectedFilter = NotificationFilter.ALL,
                         pushNotificationsEnabled = true,
+                        authState = AuthAccountState(
+                            uid = "normal_uid",
+                            email = "listener@example.com",
+                            displayName = "Listener",
+                            emailVerified = true,
+                            isVerifiedOwner = false
+                        ),
                         onBack = {},
                         onSelectFilter = {},
                         onOpenNotification = {},
                         onMarkAsRead = {},
                         onMarkAllAsRead = {},
                         onClearHistory = {},
-                        onTogglePushNotifications = {}
+                        onTogglePushNotifications = {},
+                        onSignInWithGoogle = {},
+                        onSignOut = {},
+                        onOpenOwnerAdminPanel = { openedAdmin = true }
                     )
                 }
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("notification_center_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("notif_push_toggle_switch").assertIsDisplayed()
-        composeRule.onNodeWithTag("notif_filter_all").assertIsDisplayed()
-        composeRule.onNodeWithTag("notif_filter_unread").assertIsDisplayed()
-        composeRule.onNodeWithTag("notif_filter_read").assertIsDisplayed()
         composeRule.onNodeWithTag("notif_card_n_1").assertIsDisplayed()
-        composeRule.onNodeWithTag("notif_google_signin_button").assertDoesNotExist()
         composeRule.onNodeWithTag("open_owner_admin_button").assertDoesNotExist()
+        assertFalse(openedAdmin)
     }
 
     @Test

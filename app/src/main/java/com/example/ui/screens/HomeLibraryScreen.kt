@@ -671,7 +671,7 @@ private fun PlaylistRowCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AlbumArtwork(
-                artworkUri = playlist.artworkUri,
+                artworkUri = playlist.artworkModel,
                 contentDescription = playlist.name,
                 modifier = Modifier.size(54.dp),
                 shape = RoundedCornerShape(12.dp)

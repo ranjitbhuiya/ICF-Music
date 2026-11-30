@@ -134,31 +134,6 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "createdAt"]
-    },
-    "UserProfile": {
-      "title": "UserProfile",
-      "description": "Private Google-authenticated user profile and server-enforced role record.",
-      "type": "object",
-      "properties": {
-        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID" },
-        "fullName": { "type": "string", "description": "User display / full name (1-80 chars)" },
-        "username": { "type": "string", "description": "Optional handle (0-24 chars)" },
-        "email": { "type": "string", "format": "email", "description": "Authenticated Google email" },
-        "googleAccountId": { "type": "string", "description": "Google account identifier" },
-        "photoUrl": { "type": "string", "description": "Synced Google profile picture HTTPS URL" },
-        "customPhotoUrl": { "type": "string", "description": "Optional custom uploaded avatar HTTPS URL" },
-        "city": { "type": "string", "description": "Optional private city (0-80 chars)" },
-        "dobEpochMs": { "type": "integer", "description": "Optional private date of birth epoch ms (0 when unset)" },
-        "accountType": { "type": "string", "enum": ["GOOGLE"] },
-        "role": { "type": "string", "enum": ["NORMAL_USER", "OWNER"] },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": [
-        "uid", "fullName", "username", "email", "googleAccountId",
-        "photoUrl", "customPhotoUrl", "city", "dobEpochMs",
-        "accountType", "role", "createdAt", "updatedAt"
-      ]
     }
   },
   "auth": {
@@ -172,10 +147,6 @@
     "/announcements/{notificationId}": {
       "schema": { "$ref": "#/entities/Announcement" },
       "description": "Owner-controlled broadcast notifications."
-    },
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private per-user Google profile and role document (never publicly readable or listable)."
     },
     "/users/{userId}/fcmTokens/{tokenId}": {
       "schema": { "$ref": "#/entities/DeviceToken" },

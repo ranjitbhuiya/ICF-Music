@@ -17,12 +17,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -58,6 +64,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.example.data.local.PlaylistArtworkStorageManager
 import com.example.data.local.ProfilePhotoStorageManager
 import com.example.localization.LanguageManager
 import com.example.model.BottomNavTab
@@ -88,6 +95,9 @@ import com.example.ui.screens.HomeLibraryScreen
 import com.example.ui.screens.IntroSplashScreen
 import com.example.notifications.NotificationConstants
 import com.example.ui.screens.LanguageSelectionScreen
+import com.example.ui.screens.MyFavoritesScreen
+import com.example.ui.screens.MyPlaylistsScreen
+import com.example.ui.screens.MySongsScreen
 import com.example.ui.screens.NotificationCenterScreen
 import com.example.ui.screens.NotificationDetailScreen
 import com.example.ui.screens.OwnerAdminNotificationScreen
@@ -95,7 +105,6 @@ import com.example.ui.screens.OwnerContentDashboardScreen
 import com.example.ui.screens.PlayContentDetailScreen
 import com.example.ui.screens.PlayHubScreen
 import com.example.ui.screens.PlaylistDetailScreen
-import com.example.ui.screens.ProfileEditorScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RecentHistoryScreen
 import com.example.ui.screens.SearchScreen
@@ -105,8 +114,8 @@ import com.example.viewmodel.AppDestination
 import com.example.viewmodel.MusicViewModel
 import com.example.viewmodel.NotificationViewModel
 import com.example.viewmodel.PlayViewModel
-import com.example.viewmodel.ProfileViewModel
 import com.example.viewmodel.QuickShareViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -141,18 +150,6 @@ class MainActivity : ComponentActivity() {
             appContext = app,
             authManager = app.ownerAuthManager,
             playRepository = app.playContentRepository,
-            notificationCloudRepository = app.notificationCloudRepository
-        )
-    }
-
-    private val profileViewModel: ProfileViewModel by viewModels {
-        val app = application as IcfMusicApplication
-        ProfileViewModel.Factory(
-            appContext = app,
-            localProfileStore = app.localProfileStore,
-            preferencesStore = app.preferencesStore,
-            authManager = app.ownerAuthManager,
-            cloudProfileRepository = app.cloudUserProfileRepository,
             notificationCloudRepository = app.notificationCloudRepository
         )
     }
@@ -202,8 +199,7 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         quickShareViewModel = quickShareViewModel,
                         notificationViewModel = notificationViewModel,
-                        playViewModel = playViewModel,
-                        profileViewModel = profileViewModel
+                        playViewModel = playViewModel
                     )
                 }
             }
@@ -245,13 +241,15 @@ private fun Context.hasAudioReadPermission(): Boolean {
 }
 
 private fun Context.openAppSettings() {
-    val intent = Intent(
-        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.fromParts("package", packageName, null)
-    ).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
     }
-    startActivity(intent)
 }
 
 @Composable
@@ -260,8 +258,7 @@ fun IcfMusicAppRoot(
     viewModel: MusicViewModel,
     quickShareViewModel: QuickShareViewModel,
     notificationViewModel: NotificationViewModel,
-    playViewModel: PlayViewModel,
-    profileViewModel: ProfileViewModel
+    playViewModel: PlayViewModel
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -274,11 +271,13 @@ fun IcfMusicAppRoot(
     val activeSortOption by viewModel.activeSortOption.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val currentDestination by viewModel.currentDestination.collectAsStateWithLifecycle()
+    val backStackDepth by viewModel.backStackDepth.collectAsStateWithLifecycle()
     val isFullPlayerOpen by viewModel.isFullPlayerOpen.collectAsStateWithLifecycle()
     val hasCompletedIntro by viewModel.hasCompletedIntro.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val historyTimestamps by viewModel.historyTimestamps.collectAsStateWithLifecycle()
     val sortedSongs by viewModel.sortedSongs.collectAsStateWithLifecycle()
     val recentlyAddedSongs by viewModel.recentlyAddedSongs.collectAsStateWithLifecycle()
     val favoriteSongs by viewModel.favoriteSongs.collectAsStateWithLifecycle()
@@ -314,10 +313,33 @@ fun IcfMusicAppRoot(
     val playIsUploading by playViewModel.isUploadingMedia.collectAsStateWithLifecycle()
     val playUploadProgress by playViewModel.uploadProgress.collectAsStateWithLifecycle()
     val playStatusBanner by playViewModel.statusBanner.collectAsStateWithLifecycle()
-    val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     var permissionRequestedOnce by remember { mutableStateOf(false) }
+
+    val savePlaylistCustomArtwork: (Long, Uri) -> Unit = { playlistId, uri ->
+        val existingPath = playlists.firstOrNull { it.id == playlistId }?.customArtworkPath
+        coroutineScope.launch {
+            val savedPath = PlaylistArtworkStorageManager.saveCustomCoverFromUri(
+                context = context,
+                playlistId = playlistId,
+                sourceUri = uri,
+                previousPath = existingPath
+            )
+            if (savedPath != null) {
+                viewModel.updatePlaylistArtwork(
+                    playlistId = playlistId,
+                    newArtworkPath = savedPath,
+                    onCleanupOldArtwork = { oldPath ->
+                        PlaylistArtworkStorageManager.deleteCoverFile(context, oldPath)
+                    }
+                )
+            } else {
+                viewModel.showMessage(context.getString(R.string.msg_playlist_artwork_failed))
+            }
+        }
+    }
 
     // Modal sheets & dialogs state
     var optionsSong by remember { mutableStateOf<Song?>(null) }
@@ -332,8 +354,6 @@ fun IcfMusicAppRoot(
     var addSongsTargetPlaylistId by remember { mutableStateOf<Long?>(null) }
     var showProfilePhotoViewer by remember { mutableStateOf(false) }
     var pendingProfileCropUri by remember { mutableStateOf<Uri?>(null) }
-    var cropForEditorDraft by remember { mutableStateOf(false) }
-    var editorDraftPhotoPath by remember { mutableStateOf<String?>(null) }
     var profilePhotoMenuTrigger by remember { mutableStateOf(0) }
 
     // Return to Home tab when pressing back from Explore, Library, Downloads, or Profile
@@ -356,15 +376,14 @@ fun IcfMusicAppRoot(
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }.toTypedArray()
-        permissionsLauncher.launch(perms)
+        runCatching { permissionsLauncher.launch(perms) }
     }
 
-    // Re-check permissions & refresh Google session/photo on resume
+    // Re-check permissions when returning from Android Settings
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.onPermissionStatusUpdated(context.hasAudioReadPermission())
-                profileViewModel.refreshGoogleSessionOnResume()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -415,12 +434,6 @@ fun IcfMusicAppRoot(
         }
     }
 
-    LaunchedEffect(Unit) {
-        profileViewModel.events.collect { message ->
-            snackbarHostState.showSnackbar(message)
-        }
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -457,8 +470,28 @@ fun IcfMusicAppRoot(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                when (val dest = currentDestination) {
-                    AppDestination.RootTabs -> {
+                AnimatedContent(
+                    targetState = currentDestination to backStackDepth,
+                    contentKey = { it.first },
+                    transitionSpec = {
+                        val isForward = targetState.second >= initialState.second &&
+                            targetState.first != AppDestination.RootTabs
+                        if (isForward) {
+                            (slideInHorizontally(animationSpec = tween(220)) { it / 5 } + fadeIn(tween(220)))
+                                .togetherWith(
+                                    slideOutHorizontally(animationSpec = tween(200)) { -it / 8 } + fadeOut(tween(180))
+                                )
+                        } else {
+                            (slideInHorizontally(animationSpec = tween(220)) { -it / 6 } + fadeIn(tween(220)))
+                                .togetherWith(
+                                    slideOutHorizontally(animationSpec = tween(200)) { it / 5 } + fadeOut(tween(180))
+                                )
+                        }
+                    },
+                    label = "app_destination_transition"
+                ) { (dest, _) ->
+                    when (dest) {
+                        AppDestination.RootTabs -> {
                         Crossfade(
                             targetState = selectedBottomTab,
                             animationSpec = tween(durationMillis = 180),
@@ -607,12 +640,11 @@ fun IcfMusicAppRoot(
                                     recentHistoryCount = recentHistory.size,
                                     onUpdateListenerName = viewModel::updateListenerName,
                                     onOpenPhotoViewer = { showProfilePhotoViewer = true },
-                                    onOpenPhotoCropper = { uri ->
-                                        cropForEditorDraft = false
-                                        pendingProfileCropUri = uri
-                                    },
+                                    onOpenPhotoCropper = { uri -> pendingProfileCropUri = uri },
                                     onRemoveProfilePhoto = {
-                                        profileViewModel.removeCurrentProfilePhoto()
+                                        viewModel.removeProfilePhoto { oldPath ->
+                                            ProfilePhotoStorageManager.deleteProfilePhoto(context, oldPath)
+                                        }
                                     },
                                     onProfileMessage = viewModel::showMessage,
                                     openPhotoMenuSignal = profilePhotoMenuTrigger,
@@ -635,7 +667,7 @@ fun IcfMusicAppRoot(
                                     onOpenQuickShare = quickShareViewModel::openHomeSheet,
                                     onOpenLanguageSettings = { viewModel.navigateTo(AppDestination.AppLanguage) },
                                     unreadNotificationsCount = unreadNotificationsCount,
-                                    isVerifiedOwner = authState.isVerifiedOwner || profileState.isVerifiedOwner,
+                                    isVerifiedOwner = authState.isVerifiedOwner,
                                     onOpenNotifications = {
                                         viewModel.navigateTo(AppDestination.NotificationCenter)
                                     },
@@ -648,27 +680,14 @@ fun IcfMusicAppRoot(
                                     onOpenDownloads = {
                                         viewModel.navigateTo(AppDestination.Downloads)
                                     },
-                                    profileState = profileState,
-                                    onOpenCreateLocalProfile = {
-                                        editorDraftPhotoPath = null
-                                        viewModel.navigateTo(AppDestination.ProfileEditor(isGoogleProfile = false))
+                                    onOpenMySongs = {
+                                        viewModel.navigateTo(AppDestination.MySongs)
                                     },
-                                    onOpenEditProfile = { isGoogle ->
-                                        editorDraftPhotoPath = null
-                                        viewModel.navigateTo(AppDestination.ProfileEditor(isGoogleProfile = isGoogle))
+                                    onOpenMyFavorites = {
+                                        viewModel.navigateTo(AppDestination.MyFavorites)
                                     },
-                                    onContinueWithGoogle = {
-                                        profileViewModel.continueWithGoogle(activityContext)
-                                    },
-                                    onSwitchGoogleAccount = {
-                                        profileViewModel.switchGoogleAccount(activityContext)
-                                    },
-                                    onSignOutGoogle = profileViewModel::signOutGoogle,
-                                    onDeleteLocalProfile = {
-                                        profileViewModel.deleteLocalProfile()
-                                    },
-                                    onDeleteCloudAccount = {
-                                        profileViewModel.deleteCloudAccount()
+                                    onOpenMyPlaylists = {
+                                        viewModel.navigateTo(AppDestination.MyPlaylists)
                                     }
                                 )
                             }
@@ -718,9 +737,74 @@ fun IcfMusicAppRoot(
                             onDeleteClick = { deletingPlaylist = it },
                             onMoveSong = viewModel::moveSongInPlaylist,
                             onRemoveSong = viewModel::removeSongFromPlaylist,
-                            onOpenSongOptions = { optionsSong = it }
+                            onOpenSongOptions = { optionsSong = it },
+                            onPickCustomArtwork = savePlaylistCustomArtwork
                         )
                     }
+
+                    AppDestination.MySongs -> MySongsScreen(
+                        songs = sortedSongs,
+                        favoriteIds = favoriteIds,
+                        folders = folders,
+                        historyTimestamps = historyTimestamps,
+                        playbackState = playbackState,
+                        hasAudioPermission = hasAudioPermission,
+                        showPermissionSettingsFallback = permissionRequestedOnce && !hasAudioPermission,
+                        isScanning = isScanning,
+                        initialSortOption = activeSortOption,
+                        onBack = { viewModel.navigateBack() },
+                        onRequestPermission = requestAudioPermissions,
+                        onOpenAppSettings = { context.openAppSettings() },
+                        onRescan = { viewModel.rescanLibrary(showToast = true) },
+                        onPlaySongs = { list, index, source ->
+                            viewModel.playSongList(list, index, source)
+                        },
+                        onShuffleSongs = viewModel::shuffleAndPlay,
+                        onOpenSongOptions = { optionsSong = it }
+                    )
+
+                    AppDestination.MyFavorites -> MyFavoritesScreen(
+                        favoriteSongs = favoriteSongs,
+                        playbackState = playbackState,
+                        onBack = { viewModel.navigateBack() },
+                        onPlaySongs = { list, index, source ->
+                            viewModel.playSongList(list, index, source)
+                        },
+                        onShuffleSongs = viewModel::shuffleAndPlay,
+                        onRemoveFavorite = viewModel::toggleFavorite,
+                        onOpenSongOptions = { optionsSong = it },
+                        onBrowseMySongs = { viewModel.navigateTo(AppDestination.MySongs) }
+                    )
+
+                    AppDestination.MyPlaylists -> MyPlaylistsScreen(
+                        playlists = playlists,
+                        onBack = { viewModel.navigateBack() },
+                        onCreatePlaylist = {
+                            createPlaylistInitialSongId = null
+                            showCreatePlaylistDialog = true
+                        },
+                        onOpenPlaylist = { playlistId ->
+                            viewModel.navigateTo(AppDestination.PlaylistDetail(playlistId))
+                        },
+                        onPlayPlaylist = { playlist ->
+                            viewModel.playSongList(playlist.songs, 0, playlist.name)
+                        },
+                        onAddSongsToPlaylist = { playlistId ->
+                            addSongsTargetPlaylistId = playlistId
+                        },
+                        onRenamePlaylist = { renamingPlaylist = it },
+                        onDeletePlaylist = { deletingPlaylist = it },
+                        onPickCustomArtwork = savePlaylistCustomArtwork,
+                        onRemoveCustomArtwork = { playlistId ->
+                            viewModel.updatePlaylistArtwork(
+                                playlistId = playlistId,
+                                newArtworkPath = null,
+                                onCleanupOldArtwork = { oldPath ->
+                                    PlaylistArtworkStorageManager.deleteCoverFile(context, oldPath)
+                                }
+                            )
+                        }
+                    )
 
                     is AppDestination.FolderDetail -> {
                         val folder = folders.firstOrNull { it.folderPath == dest.folderPath }
@@ -794,6 +878,7 @@ fun IcfMusicAppRoot(
                         unreadCount = unreadNotificationsCount,
                         selectedFilter = selectedNotificationFilter,
                         pushNotificationsEnabled = pushNotificationsEnabled,
+                        authState = authState,
                         onBack = { viewModel.navigateBack() },
                         onSelectFilter = notificationViewModel::setFilter,
                         onOpenNotification = { item ->
@@ -803,7 +888,14 @@ fun IcfMusicAppRoot(
                         onMarkAsRead = notificationViewModel::markAsRead,
                         onMarkAllAsRead = notificationViewModel::markAllAsRead,
                         onClearHistory = notificationViewModel::clearNotificationHistory,
-                        onTogglePushNotifications = notificationViewModel::setPushNotificationsEnabled
+                        onTogglePushNotifications = notificationViewModel::setPushNotificationsEnabled,
+                        onSignInWithGoogle = {
+                            notificationViewModel.signInWithGoogle(activityContext)
+                        },
+                        onSignOut = notificationViewModel::signOut,
+                        onOpenOwnerAdminPanel = {
+                            viewModel.navigateTo(AppDestination.OwnerAdminPanel)
+                        }
                     )
 
                     is AppDestination.NotificationDetail -> {
@@ -908,50 +1000,7 @@ fun IcfMusicAppRoot(
                         onSetPublishedStatus = playViewModel::setPublishedStatus,
                         onDeleteItem = playViewModel::deleteContent
                     )
-
-                    is AppDestination.ProfileEditor -> ProfileEditorScreen(
-                        isGoogleProfile = dest.isGoogleProfile,
-                        profileState = profileState,
-                        draftPhotoPath = editorDraftPhotoPath,
-                        onBack = {
-                            editorDraftPhotoPath = null
-                            viewModel.navigateBack()
-                        },
-                        onRequestCropPhoto = { uri ->
-                            cropForEditorDraft = true
-                            pendingProfileCropUri = uri
-                        },
-                        onClearDraftPhoto = {
-                            editorDraftPhotoPath = null
-                            if (!dest.isGoogleProfile) {
-                                profileViewModel.removeCurrentProfilePhoto()
-                            }
-                        },
-                        onSaveLocalProfile = { fullName, username, dobMs, city, photoPath ->
-                            profileViewModel.saveLocalProfile(
-                                fullName = fullName,
-                                username = username,
-                                dobEpochMs = dobMs,
-                                city = city,
-                                photoPath = photoPath
-                            ) {
-                                editorDraftPhotoPath = null
-                                viewModel.navigateBack()
-                            }
-                        },
-                        onSaveGoogleProfile = { fullName, username, dobMs, city ->
-                            profileViewModel.updateGoogleProfile(
-                                fullName = fullName,
-                                username = username,
-                                dobEpochMs = dobMs,
-                                city = city
-                            ) {
-                                editorDraftPhotoPath = null
-                                viewModel.navigateBack()
-                            }
-                        },
-                        onMessage = viewModel::showMessage
-                    )
+                    }
                 }
             }
         }
@@ -994,9 +1043,8 @@ fun IcfMusicAppRoot(
         // Full-Screen Profile Photo Viewer Overlay (Edge-to-Edge Activity Window)
         if (showProfilePhotoViewer) {
             ProfilePhotoViewerOverlay(
-                listenerName = profileState.effectiveFullName,
-                profilePhotoPath = profileState.effectiveLocalPhotoPath ?: preferences.profilePhotoPath,
-                remotePhotoUrl = profileState.effectiveRemotePhotoUrl,
+                listenerName = preferences.listenerName,
+                profilePhotoPath = preferences.profilePhotoPath,
                 onDismiss = { showProfilePhotoViewer = false },
                 onChangePhoto = { profilePhotoMenuTrigger++ }
             )
@@ -1004,31 +1052,16 @@ fun IcfMusicAppRoot(
 
         // Full-Screen Profile Photo Crop & Reposition Overlay (Edge-to-Edge Activity Window)
         pendingProfileCropUri?.let { cropUri ->
-            val currentPreviousPhoto = if (cropForEditorDraft) {
-                editorDraftPhotoPath ?: profileState.effectiveLocalPhotoPath
-            } else {
-                profileState.effectiveLocalPhotoPath ?: preferences.profilePhotoPath
-            }
             ProfilePhotoCropperScreen(
                 sourceUri = cropUri,
-                previousPhotoPath = currentPreviousPhoto,
+                previousPhotoPath = preferences.profilePhotoPath,
                 onCancel = {
                     pendingProfileCropUri = null
-                    cropForEditorDraft = false
                     ProfilePhotoStorageManager.cleanupTempCameraFile(context)
                 },
                 onSaved = { savedPath ->
-                    if (cropForEditorDraft) {
-                        val editingGoogle = (currentDestination as? AppDestination.ProfileEditor)?.isGoogleProfile == true
-                        editorDraftPhotoPath = savedPath
-                        if (editingGoogle) {
-                            profileViewModel.onCroppedProfilePhotoSaved(savedPath, forceLocalTarget = false)
-                        }
-                    } else {
-                        profileViewModel.onCroppedProfilePhotoSaved(savedPath, forceLocalTarget = false)
-                    }
+                    viewModel.updateProfilePhoto(savedPath)
                     pendingProfileCropUri = null
-                    cropForEditorDraft = false
                 },
                 onError = { message ->
                     viewModel.showMessage(message)
@@ -1155,7 +1188,13 @@ fun IcfMusicAppRoot(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.deletePlaylist(playlist.id, playlist.name)
+                        viewModel.deletePlaylist(
+                            playlistId = playlist.id,
+                            name = playlist.name,
+                            onCleanupArtwork = { oldPath ->
+                                PlaylistArtworkStorageManager.deleteCoverFile(context, oldPath)
+                            }
+                        )
                         deletingPlaylist = null
                     }
                 ) {
